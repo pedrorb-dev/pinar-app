@@ -12,9 +12,19 @@ Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
 ## Product direction
 
-- `README.md` describes the intended product: **"Cambaceo Pedidos"**, an offline-first field order-capture app (roles, Supabase sync, SQLite, dashboard, etc.).
-- Treat `README.md` as product/domain requirements. As of now, the codebase is still the Expo starter scaffold; do not assume README-described features, dependencies, or Clean Architecture folders exist unless you verify them in code.
+- `README.md` describes the target product: **"Cambaceo Pedidos"**, an offline-first field order-capture app (roles, Supabase sync, SQLite, dashboard, etc.).
+- The current app implements the **four product screens on in-memory mocks** (spec `specs/01-screens-estructura-mock.md`): Pedidos, DetallePedido, Historial and Dashboard, with a simulated role switch.
+- Treat `README.md` as product/domain requirements. Do not assume README-described features, dependencies, or Clean Architecture folders exist unless you verify them in code.
 - When implementing README features, update this file and keep docs/code aligned.
+
+## Mock data & simulated role
+
+- No backend, auth, SQLite or Supabase yet: all data lives in memory and resets on reload.
+- `src/mocks/pedidos.ts` holds the 14-pedido dataset (3 vendors, 8 active, 6 history); editing it changes the fixtures.
+- `src/data/pedidos-repository.ts` is the async data boundary (`listarPedidos`, `obtenerPedido`, `crearPedido`, `actualizarPedido`, `cambiarEstado`, `obtenerEstadisticas`). Screens/hooks must go through it so the mock can be swapped for a real repository later.
+- `RETARDO_MOCK_MS = 400` simulates latency and `SIMULAR_ERROR` toggles the error states. Mock changes are shared across screens until a full reload.
+- `src/hooks/use-rol.tsx` provides the simulated role (`admin` by default, switchable to `vendedor` from the Pedidos header) and `usuarioActual` (`vnd-001` for the vendor, `null` for admin).
+- Business rules implemented in mocks: accent/case-insensitive search, `fechaEntrega` sorting and `hoy`/`7 días` filters, active vs. history split, and new orders defaulting to `pendiente`.
 
 ## Expo has changed — do not trust your training data
 
@@ -46,9 +56,16 @@ Run `npm run lint` and `npx tsc --noEmit` before declaring any task done.
 ```text
 src/
 ├── app/            # Expo Router routes (file-based). Every file is a screen; _layout.tsx defines navigators.
-├── components/     # Reusable UI components (including ui/ and platform-specific .web.tsx variants)
+│   ├── _layout.tsx         # Root Stack + RolProvider + theme
+│   ├── (tabs)/             # JS Tabs: index (Pedidos), historial, dashboard
+│   └── pedido/             # nuevo.tsx (create) and [id].tsx (detail/edit)
+├── components/     # Reusable UI (cards, form controls, empty/error states, modals)
 ├── constants/      # App constants (theme tokens in theme.ts)
-├── hooks/          # Reusable hooks (useTheme, useColorScheme)
+├── data/           # Async repository backed by the in-memory mocks
+├── hooks/          # Reusable hooks (data loading, form state, role, theme)
+├── mocks/          # In-memory fixtures (pedidos + vendedores)
+├── types/          # Domain types (Pedido, ComentarioPedido, etc.)
+├── utils/          # Dates, validation and input mapping helpers
 └── global.css      # Web font CSS variables imported by theme.ts
 assets/             # Images, fonts, and static assets
 scripts/            # Project scripts (reset-project.js)
@@ -61,19 +78,21 @@ scripts/            # Project scripts (reset-project.js)
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/`.
-- Root layout: `src/app/_layout.tsx` sets up theme and `AppTabs`.
-- Tabs are implemented with `expo-router/native-tabs` in `src/components/app-tabs.tsx`.
+- Root layout: `src/app/_layout.tsx` wraps the app in `RolProvider` and a `Stack` with `(tabs)` (`headerShown: false`), `pedido/nuevo` and `pedido/[id]`.
+- Tabs are **JavaScript tabs** (`Tabs` from `expo-router`) in `src/app/(tabs)/_layout.tsx`; the Dashboard tab is hidden with `href: null` when the role is `vendedor`.
 - Import `Link`, `router`, `useLocalSearchParams` from `expo-router` when needed.
 - `app.json` enables `experiments.typedRoutes` — prefer typed routes.
 - Docs: https://docs.expo.dev/router/introduction.md
 
 ## Styling & Theming
 
-- Theme tokens live in `src/constants/theme.ts`: `Colors` (light/dark), `Spacing`, `Fonts`, `BottomTabInset`, `MaxContentWidth`.
+- Theme tokens live in `src/constants/theme.ts`: `Colors` (light/dark, including estado and semantic colors), `Spacing`, `Fonts`, `BottomTabInset`, `MaxContentWidth`.
 - Use `useTheme()` from `src/hooks/use-theme.ts` for theme-aware colors; use `useColorScheme()` when scheme selection is needed.
-- Prefer existing themed primitives: `ThemedText`, `ThemedView`, `Collapsible`, etc., before adding new styling patterns.
+- Prefer existing themed primitives: `ThemedText`, `ThemedView`, `EmptyState`, `EstadoBadge`, etc., before adding new styling patterns.
 - Support light and dark mode. `app.json` sets `userInterfaceStyle: "automatic"`.
 - Keep styles consistent with existing `StyleSheet.create` patterns and `Spacing` tokens.
+- On web, inactive tabs stay mounted inside `[inert]` containers; scope DOM-based checks to active elements.
+- Layout components: `ListaPedidos` owns the loading/error/empty/list states shared by Pedidos and Historial; `PedidoForm` + `usePedidoForm` are shared by create and edit; `DiscardChangesModal` handles unsaved-changes exits.
 
 ## Config & Platform notes
 

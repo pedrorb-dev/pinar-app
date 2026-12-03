@@ -1,6 +1,8 @@
 # Cambaceo Pedidos — Gestión de Pedidos en Campo
 
-Aplicación móvil desarrollada en **React Native (Expo SDK 53)** para la captura, seguimiento y control de pedidos levantados casa por casa (_cambaceo_). Centraliza la operación en una arquitectura **Offline-First**, reemplazando el registro informal por chats de WhatsApp y notas manuales mediante validación estricta de datos y sincronización automática en la nube.
+Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captura, seguimiento y control de pedidos levantados casa por casa (_cambaceo_). Centraliza la operación en una arquitectura **Offline-First**, reemplazando el registro informal por chats de WhatsApp y notas manuales mediante validación estricta de datos y sincronización automática en la nube.
+
+> **Estado actual:** las cuatro pantallas (Pedidos, DetallePedido, Historial y Dashboard) ya funcionan sobre datos mock en memoria con roles simulados (la app inicia como **Admin**; el switch del header permite pasar a **Vendedor**). Persistencia, sincronización y backend siguen siendo el objetivo (ver _Arquitectura objetivo_).
 
 > **Alcance del sistema:** Enfocado exclusivamente en el levantamiento, edición y trazabilidad de pedidos (no incluye módulos de cobranza ni gestión de abonos).
 
@@ -60,7 +62,9 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 53)** para la captur
 
 ## Stack Tecnológico
 
-- **Core:** React Native + Expo SDK 53 + TypeScript (enfocado en Android)
+> Dependencias objetivo; hoy la app usa únicamente Expo SDK 58, expo-router, expo-symbols y React Native.
+
+- **Core:** React Native + Expo SDK 58 + TypeScript (enfocado en Android)
 - **Persistencia Local:** `expo-sqlite` + `expo-file-system` + `@react-native-community/netinfo`
 - **Backend & Cloud:** Supabase (PostgreSQL, Auth, Storage, `pg_cron`)
 - **Estado y Formularios:** TanStack Query, React Hook Form + Zod
@@ -69,7 +73,31 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 53)** para la captur
 
 ---
 
-## Arquitectura del Proyecto (Clean Architecture)
+## Arquitectura del Proyecto
+
+### Estructura actual (datos mock)
+
+La app implementa las cuatro pantallas del producto sobre un repositorio mock en memoria (sin backend, auth ni persistencia todavía).
+
+```text
+src/
+├── app/                    # Rutas Expo Router (file-based)
+│   ├── _layout.tsx         # Stack raíz + RolProvider + tema
+│   ├── (tabs)/             # Tabs JS: index (Pedidos), historial, dashboard
+│   └── pedido/             # nuevo.tsx (alta) y [id].tsx (detalle/edición)
+├── components/             # UI reutilizable (tarjetas, formularios, estados, modales)
+├── constants/theme.ts      # Tokens Indigo (light/dark) y colores de estado
+├── data/                   # Repositorio mock asíncrono (pedidos + estadísticas)
+├── hooks/                  # usePedidos, usePedido, useEstadisticas, useRol, useTheme…
+├── mocks/pedidos.ts        # Dataset de 14 pedidos y 3 vendedores
+├── types/pedido.ts         # Modelo de dominio (Pedido, ComentarioPedido, roles)
+├── utils/                  # Fechas, validación y mapeo de inputs
+└── global.css              # Variables de tipografía web
+```
+
+### Arquitectura objetivo (Clean Architecture)
+
+La estructura por capas se introducirá cuando se implementen persistencia, sincronización y auth; hoy no existen estas carpetas:
 
 ```text
 src/
@@ -86,7 +114,7 @@ src/
 │   ├── remote-supabase/    # Cliente Supabase, consultas filtradas y subida a Storage
 │   └── network/            # Monitor de conectividad para disparo de sincronización
 └── presentation/
-    ├── navigation/         # RootStack + MainTabNavigator (tabs dinámicos por rol con BlurView)
+    ├── navigation/         # RootStack + MainTabNavigator (tabs dinámicos por rol)
     ├── hooks/              # useShakeRefresh (acelerómetro), usePedidosQuery
     ├── components/         # PedidosCard, DateFilterChips, DebouncedSearchBar, UnsavedChangesModal
     └── screens/            # PedidosListScreen, DetallePedidoScreen, HistorialScreen, DashboardScreen

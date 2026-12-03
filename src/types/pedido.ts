@@ -1,0 +1,49 @@
+export type EstadoPedido = 'pendiente' | 'atrasado' | 'completo' | 'cancelado';
+
+export type TipoPago = 'credito' | 'contado';
+
+export type RolUsuario = 'vendedor' | 'admin';
+
+export type Vendedor = {
+  id: string;
+  nombre: string;
+};
+
+export type ComentarioPedido = {
+  id: string;
+  autor: string;
+  texto: string;
+  creadoEn: string; // ISO 8601
+};
+
+export type Pedido = {
+  id: string;
+  vendedorId: string;
+  vendedorNombre: string;
+  nombre: string;
+  apellidos: string;
+  telefono: string;
+  calle: string;
+  colonia: string;
+  numeroCasa: string;
+  observaciones: string;
+  tipoPago: TipoPago;
+  articulo: string;
+  fechaEntrega: string; // YYYY-MM-DD
+  estado: EstadoPedido;
+  fotoDomicilio: string | null;
+  comentarios: ComentarioPedido[];
+  creadoEn: string;
+  actualizadoEn: string;
+};
+
+// Campos que el formulario produce; el resto lo pone el repositorio.
+export type NuevoPedidoInput = Omit<
+  Pedido,
+  | 'id'
+  | 'vendedorId'
+  | 'vendedorNombre'
+  | 'comentarios'
+  | 'creadoEn'
+  | 'actualizadoEn'
+>;

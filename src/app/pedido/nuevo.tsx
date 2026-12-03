@@ -1,0 +1,193 @@
+import { router, usePreventRemove } from 'expo-router';
+import { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
+
+import { DiscardChangesModal } from '@/components/discard-changes-modal';
+import { EmptyState } from '@/components/empty-state';
+import { PedidoForm } from '@/components/pedido-form';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { crearPedido } from '@/data/pedidos-repository';
+import { usePedidoForm } from '@/hooks/use-pedido-form';
+import { useRol } from '@/hooks/use-rol';
+import { useTheme } from '@/hooks/use-theme';
+
+export default function NuevoPedidoScreen() {
+  const theme = useTheme();
+  const { usuarioActual } = useRol();
+  const { valor, errores, tocado, cambiar, validar } = usePedidoForm();
+
+  const [guardando, setGuardando] = useState(false);
+  const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
+  const [errorValidacion, setErrorValidacion] = useState(false);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [descartando, setDescartando] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
+
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const repetirSalida = useRef<(() => void) | null>(null);
+
+  const tieneCambios = tocado && !descartando && !saliendo;
+
+  const disablePrevention = usePreventRemove(tieneCambios, ({ repeat }) => {
+    repetirSalida.current = repeat;
+    setModalVisible(true);
+  });
+
+  const seguirEditando = () => setModalVisible(false);
+
+  const descartar = () => {
+    const repetir = repetirSalida.current;
+    setModalVisible(false);
+    setDescartando(true);
+    repetir?.();
+  };
+
+  const guardar = async () => {
+    if (!usuarioActual || guardando) {
+      return;
+    }
+
+    setErrorGuardado(null);
+
+    if (!validar()) {
+      setErrorValidacion(true);
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
+
+    setErrorValidacion(false);
+    setGuardando(true);
+
+    try {
+      await crearPedido(valor, usuarioActual);
+      setSaliendo(true);
+      disablePrevention();
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/');
+      }
+    } catch (causa) {
+      setErrorGuardado(
+        causa instanceof Error ? causa.message : 'No se pudo guardar el pedido.',
+      );
+      setGuardando(false);
+    }
+  };
+
+  if (!usuarioActual) {
+    return (
+      <ThemedView style={styles.pantalla}>
+        <EmptyState
+          titulo="Solo vendedores"
+          mensaje="Cambia al rol Vendedor para levantar un pedido."
+        />
+      </ThemedView>
+    );
+  }
+
+  return (
+    <ThemedView style={styles.pantalla}>
+      <KeyboardAvoidingView
+        style={styles.pantalla}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.contenido}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag">
+          {errorValidacion ? (
+            <View style={[styles.banner, { borderColor: theme.danger }]}>
+              <ThemedText type="small" style={{ color: theme.danger }}>
+                Revisa los campos marcados para poder guardar el pedido.
+              </ThemedText>
+            </View>
+          ) : null}
+
+          {errorGuardado ? (
+            <View style={[styles.banner, { borderColor: theme.danger }]}>
+              <ThemedText type="small" style={{ color: theme.danger }}>
+                {errorGuardado}
+              </ThemedText>
+            </View>
+          ) : null}
+
+          <PedidoForm
+            valor={valor}
+            errores={errores}
+            onCambiar={cambiar}
+          />
+
+          <Pressable
+            onPress={guardar}
+            disabled={guardando}
+            accessibilityRole="button"
+            accessibilityLabel="Guardar pedido"
+            accessibilityState={{ disabled: guardando, busy: guardando }}
+            style={({ pressed }) => [
+              styles.botonGuardar,
+              {
+                backgroundColor: theme.primary,
+                opacity: guardando ? 0.6 : pressed ? 0.8 : 1,
+              },
+            ]}>
+            {guardando ? (
+              <ActivityIndicator color={theme.primaryContrast} />
+            ) : (
+              <ThemedText type="smallBold" style={{ color: theme.primaryContrast }}>
+                Guardar pedido
+              </ThemedText>
+            )}
+          </Pressable>
+
+          <ThemedText type="small" themeColor="textSecondary" style={styles.nota}>
+            El pedido se guarda como Pendiente y aparece en la lista de activos.
+          </ThemedText>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      <DiscardChangesModal
+        visible={modalVisible}
+        onSeguirEditando={seguirEditando}
+        onDescartar={descartar}
+      />
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  pantalla: {
+    flex: 1,
+  },
+  contenido: {
+    gap: Spacing.three,
+    padding: Spacing.three,
+    paddingBottom: Spacing.six,
+  },
+  banner: {
+    padding: Spacing.two,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  botonGuardar: {
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    marginTop: Spacing.two,
+  },
+  nota: {
+    textAlign: 'center',
+  },
+});
