@@ -40,6 +40,8 @@ export type Pedido = {
   calle: string;
   colonia: string;
   numeroCasa: string;
+  lat: number | null;
+  lng: number | null;
   observaciones: string;
   tipoPago: TipoPago;
   articulo: string;

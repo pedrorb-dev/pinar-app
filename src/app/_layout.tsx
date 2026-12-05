@@ -8,8 +8,12 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
+import { configurarMapbox } from '@/lib/mapbox';
 
 SplashScreen.preventAutoHideAsync();
+
+// Inicializa el token público de Mapbox una sola vez al arrancar (no-op en web).
+configurarMapbox();
 
 function RootNavigator() {
   const { sesion, cargando } = useAuth();

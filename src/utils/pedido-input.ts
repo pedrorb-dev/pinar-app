@@ -9,6 +9,8 @@ export function pedidoAInput(pedido: Pedido): NuevoPedidoInput {
     calle: pedido.calle,
     colonia: pedido.colonia,
     numeroCasa: pedido.numeroCasa,
+    lat: pedido.lat,
+    lng: pedido.lng,
     observaciones: pedido.observaciones,
     tipoPago: pedido.tipoPago,
     articulo: pedido.articulo,

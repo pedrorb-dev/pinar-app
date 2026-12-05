@@ -42,7 +42,18 @@ export default function DetallePedidoScreen() {
     typeof parametros.id === "string" ? parametros.id : parametros.id?.[0];
 
   const { pedido, cargando, error, recargar } = usePedido(id);
-  const { valor, errores, tocado, cambiar, validar, cargar } = usePedidoForm();
+  const {
+    valor,
+    errores,
+    tocado,
+    cambiar,
+    validar,
+    cargar,
+    capturarUbicacion,
+    quitarUbicacion,
+    capturandoUbicacion,
+    errorUbicacion,
+  } = usePedidoForm();
 
   const [guardando, setGuardando] = useState(false);
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
@@ -255,6 +266,10 @@ export default function DetallePedidoScreen() {
             onCambiar={cambiar}
             incluirEstado
             soloLectura={soloLectura}
+            onCapturarUbicacion={() => void capturarUbicacion()}
+            onQuitarUbicacion={quitarUbicacion}
+            capturandoUbicacion={capturandoUbicacion}
+            errorUbicacion={errorUbicacion}
           >
             <Seccion titulo="Fotos del domicilio">
               <FotoDomicilio

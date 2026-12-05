@@ -1,3 +1,4 @@
+import * as Location from "expo-location";
 import { useCallback, useState } from "react";
 
 import type { NuevoPedidoInput } from "@/types/pedido";
@@ -17,6 +18,8 @@ export const PEDIDO_VACIO: NuevoPedidoInput = {
   calle: "",
   colonia: "",
   numeroCasa: "",
+  lat: null,
+  lng: null,
   observaciones: "",
   tipoPago: "credito",
   articulo: "",
@@ -33,6 +36,8 @@ export function usePedidoForm(inicial: NuevoPedidoInput = PEDIDO_VACIO) {
   const [valor, setValor] = useState<NuevoPedidoInput>(inicial);
   const [errores, setErrores] = useState<ErroresPedido>({});
   const [tocado, setTocado] = useState(false);
+  const [capturandoUbicacion, setCapturandoUbicacion] = useState(false);
+  const [errorUbicacion, setErrorUbicacion] = useState<string | null>(null);
 
   const cambiar = useCallback<CambiarCampo>((campo, nuevoValor) => {
     setValor((actual) => ({ ...actual, [campo]: nuevoValor }));
@@ -60,7 +65,57 @@ export function usePedidoForm(inicial: NuevoPedidoInput = PEDIDO_VACIO) {
     setValor(siguiente);
     setErrores({});
     setTocado(false);
+    setErrorUbicacion(null);
+    setCapturandoUbicacion(false);
   }, []);
 
-  return { valor, errores, tocado, cambiar, validar, cargar };
+  /** Captura la ubicación actual del dispositivo y la guarda en el pedido. */
+  const capturarUbicacion = useCallback(async () => {
+    setErrorUbicacion(null);
+    setCapturandoUbicacion(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setErrorUbicacion(
+          "Se necesita permiso de ubicación para capturar las coordenadas.",
+        );
+        return;
+      }
+
+      const posicion = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      setValor((actual) => ({
+        ...actual,
+        lat: posicion.coords.latitude,
+        lng: posicion.coords.longitude,
+      }));
+      setTocado(true);
+    } catch {
+      setErrorUbicacion("No se pudo obtener la ubicación. Intenta de nuevo.");
+    } finally {
+      setCapturandoUbicacion(false);
+    }
+  }, []);
+
+  /** Quita las coordenadas capturadas del pedido. */
+  const quitarUbicacion = useCallback(() => {
+    setErrorUbicacion(null);
+    setValor((actual) => ({ ...actual, lat: null, lng: null }));
+    setTocado(true);
+  }, []);
+
+  return {
+    valor,
+    errores,
+    tocado,
+    cambiar,
+    validar,
+    cargar,
+    capturarUbicacion,
+    quitarUbicacion,
+    capturandoUbicacion,
+    errorUbicacion,
+  };
 }

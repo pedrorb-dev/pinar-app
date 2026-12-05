@@ -28,7 +28,17 @@ export default function NuevoPedidoScreen() {
   const theme = useTheme();
   const headerHeight = useHeaderHeight();
   const { perfil } = useAuth();
-  const { valor, errores, tocado, cambiar, validar } = usePedidoForm();
+  const {
+    valor,
+    errores,
+    tocado,
+    cambiar,
+    validar,
+    capturarUbicacion,
+    quitarUbicacion,
+    capturandoUbicacion,
+    errorUbicacion,
+  } = usePedidoForm();
 
   // El vendedor dueño del pedido. Para un vendedor es él mismo; para un admin,
   // su propia fila de `vendedores` (el admin también puede levantar pedidos).
@@ -140,6 +150,10 @@ export default function NuevoPedidoScreen() {
             valor={valor}
             errores={errores}
             onCambiar={cambiar}
+            onCapturarUbicacion={() => void capturarUbicacion()}
+            onQuitarUbicacion={quitarUbicacion}
+            capturandoUbicacion={capturandoUbicacion}
+            errorUbicacion={errorUbicacion}
           >
             <Seccion titulo="Fotos del domicilio">
               <FotoDomicilio

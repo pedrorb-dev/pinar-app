@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { FormField } from '@/components/form-field';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import type { CambiarCampo } from '@/hooks/use-pedido-form';
+import { useTheme } from '@/hooks/use-theme';
 import type { EstadoPedido, NuevoPedidoInput, TipoPago } from '@/types/pedido';
 import type { ErroresPedido } from '@/utils/validar-pedido';
 
@@ -31,6 +32,14 @@ type PedidoFormProps = {
   soloLectura?: boolean;
   /** Secciones extra que añaden las pantallas de crear y editar (foto, comentarios). */
   children?: ReactNode;
+  /** Captura la ubicación actual y la guarda en `lat`/`lng`. */
+  onCapturarUbicacion?: () => void;
+  /** Limpia las coordenadas capturadas. */
+  onQuitarUbicacion?: () => void;
+  /** `true` mientras se obtiene la posición del dispositivo. */
+  capturandoUbicacion?: boolean;
+  /** Mensaje si la captura de ubicación falló o no hay permiso. */
+  errorUbicacion?: string | null;
 };
 
 /** Campos compartidos por los formularios de crear y editar pedido. */
@@ -41,7 +50,14 @@ export function PedidoForm({
   incluirEstado = false,
   soloLectura = false,
   children,
+  onCapturarUbicacion,
+  onQuitarUbicacion,
+  capturandoUbicacion = false,
+  errorUbicacion = null,
 }: PedidoFormProps) {
+  const theme = useTheme();
+  const tieneUbicacion = valor.lat !== null && valor.lng !== null;
+
   return (
     <View style={styles.formulario}>
       <Seccion titulo="Cliente">
@@ -118,6 +134,78 @@ export function PedidoForm({
         />
       </Seccion>
 
+      <Seccion titulo="Ubicación (para el mapa)">
+        {tieneUbicacion ? (
+          <ThemedText type="small">
+            Latitud {valor.lat?.toFixed(6)} · Longitud {valor.lng?.toFixed(6)}
+          </ThemedText>
+        ) : (
+          <ThemedText type="small" themeColor="textSecondary">
+            Sin coordenadas. Captura la ubicación del domicilio para verlo en el
+            mapa.
+          </ThemedText>
+        )}
+
+        {errorUbicacion ? (
+          <ThemedText type="small" style={{ color: theme.danger }}>
+            {errorUbicacion}
+          </ThemedText>
+        ) : null}
+
+        {soloLectura ? null : (
+          <View style={styles.accionesUbicacion}>
+            <Pressable
+              onPress={onCapturarUbicacion}
+              disabled={capturandoUbicacion}
+              accessibilityRole="button"
+              accessibilityLabel="Usar mi ubicación actual"
+              accessibilityState={{
+                disabled: capturandoUbicacion,
+                busy: capturandoUbicacion,
+              }}
+              style={({ pressed }) => [
+                styles.boton,
+                {
+                  borderColor: theme.primary,
+                  backgroundColor: theme.primary,
+                  opacity: capturandoUbicacion ? 0.6 : pressed ? 0.8 : 1,
+                },
+              ]}>
+              {capturandoUbicacion ? (
+                <ActivityIndicator
+                  size="small"
+                  color={theme.primaryContrast}
+                />
+              ) : (
+                <ThemedText
+                  type="smallBold"
+                  style={{ color: theme.primaryContrast }}>
+                  Usar mi ubicación actual
+                </ThemedText>
+              )}
+            </Pressable>
+
+            {tieneUbicacion ? (
+              <Pressable
+                onPress={onQuitarUbicacion}
+                disabled={capturandoUbicacion}
+                accessibilityRole="button"
+                accessibilityLabel="Quitar ubicación"
+                style={({ pressed }) => [
+                  styles.boton,
+                  {
+                    borderColor: theme.border,
+                    backgroundColor: theme.background,
+                    opacity: capturandoUbicacion ? 0.5 : pressed ? 0.7 : 1,
+                  },
+                ]}>
+                <ThemedText type="smallBold">Quitar</ThemedText>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
+      </Seccion>
+
       <Seccion titulo="Pedido">
         <FormField
           label="Artículo"
@@ -187,5 +275,18 @@ const styles = StyleSheet.create({
   multilinea: {
     minHeight: 72,
     textAlignVertical: 'top',
+  },
+  accionesUbicacion: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  boton: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.three,
+    borderWidth: 1,
+    borderRadius: 999,
   },
 });

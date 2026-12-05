@@ -86,6 +86,8 @@ type PedidoRow = {
   calle: string;
   colonia: string;
   numero_casa: string;
+  lat: number | null;
+  lng: number | null;
   observaciones: string;
   tipo_pago: Pedido['tipoPago'];
   articulo: string;
@@ -143,6 +145,8 @@ function mapearPedido(row: PedidoRow): Pedido {
     calle: row.calle,
     colonia: row.colonia,
     numeroCasa: row.numero_casa,
+    lat: row.lat,
+    lng: row.lng,
     observaciones: row.observaciones,
     tipoPago: row.tipo_pago,
     articulo: row.articulo,
@@ -272,6 +276,8 @@ export async function crearPedido(
       calle: input.calle,
       colonia: input.colonia,
       numero_casa: input.numeroCasa,
+      lat: input.lat,
+      lng: input.lng,
       observaciones: input.observaciones,
       tipo_pago: input.tipoPago,
       articulo: input.articulo,
@@ -312,6 +318,8 @@ export async function actualizarPedido(
       calle: input.calle,
       colonia: input.colonia,
       numero_casa: input.numeroCasa,
+      lat: input.lat,
+      lng: input.lng,
       observaciones: input.observaciones,
       tipo_pago: input.tipoPago,
       articulo: input.articulo,

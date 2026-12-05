@@ -79,6 +79,8 @@ function construirPedido(semilla: SemillaPedido): Pedido {
     calle: semilla.calle,
     colonia: semilla.colonia,
     numeroCasa: semilla.numeroCasa,
+    lat: null,
+    lng: null,
     observaciones: semilla.observaciones,
     tipoPago: semilla.tipoPago,
     articulo: semilla.articulo,

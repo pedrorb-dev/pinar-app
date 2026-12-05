@@ -13,8 +13,8 @@ Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 ## Product direction
 
 - `README.md` describes the target product: **"Cambaceo Pedidos"**, an offline-first field order-capture app (roles, Supabase sync, SQLite, dashboard, etc.).
-- The current app implements the four product screens backed by **Supabase (Postgres + Auth)** per `specs/01-screens-estructura-mock.md` and `specs/02-supabase-backend.md`: Pedidos, DetallePedido, Historial, Dashboard, Login and Admin/Usuarios. `specs/03-gestion-usuarios-baja.md` adds the admin Usuarios tab with detalle y baja lógica (reactivable). `specs/04-foto-domicilio-y-comentarios.md` adds domicile photo capture/upload (Storage, up to 5 photos per order in `pedido_fotos`) and comment CRUD in the order detail.
-- Treat `README.md` as product/domain requirements. Do not assume README-described features, dependencies, or Clean Architecture folders exist unless you verify them in code (offline SQLite/NetInfo and Clean Architecture layers are still pending; fotos/Storage is implemented).
+- The current app implements the four product screens backed by **Supabase (Postgres + Auth)** per `specs/01-screens-estructura-mock.md` and `specs/02-supabase-backend.md`: Pedidos, DetallePedido, Historial, Dashboard, Login and Admin/Usuarios. `specs/03-gestion-usuarios-baja.md` adds the admin Usuarios tab with detalle y baja lógica (reactivable). `specs/04-foto-domicilio-y-comentarios.md` adds domicile photo capture/upload (Storage, up to 5 photos per order in `pedido_fotos`) and comment CRUD in the order detail. `specs/05-mapas-tiempo-real.md` adds a real-time Mapbox map with the user's own location and order pins (vendor: own; admin: all), GPS capture on create/edit (`pedidos.lat/lng`) and a global monthly usage counter capped at 4500 openings.
+- Treat `README.md` as product/domain requirements. Do not assume README-described features, dependencies, or Clean Architecture folders exist unless you verify them in code (offline SQLite/NetInfo and Clean Architecture layers are still pending; fotos/Storage and mapas/Mapbox are implemented).
 - When implementing README features, update this file and keep docs/code aligned.
 
 ## Backend, auth & data
@@ -27,6 +27,7 @@ Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 - **Comentarios**: `public.pedido_comentarios` has RLS for INSERT/UPDATE/DELETE: the order owner or an admin inserts with `autor_id = auth.uid()`, and only the author edits/deletes. `ComentarioPedido` includes `autorId` for client-side authorship checks. In `src/app/pedido/[id].tsx` the owner/admin can publish comments; `src/components/comentario-item.tsx` shows Editar/Borrar only when `esPropio`, with inline editing and a delete confirmation modal.
 - **Modelo `vendedores` (gestión de usuarios)**: `public.vendedores` includes `email`, `activo` (default `true`) and `baja_en`. `vendedores_select` RLS is limited to `id = auth.uid() or es_admin()` (so vendor emails are not exposed to other vendors).
 - **Admin users (UI)**: tab `Usuarios` (`src/app/(tabs)/usuarios.tsx`, admin-only) lists users with search (nombre/email, client-side, normalized) and Activo/Baja badge. Alta en `src/app/admin/usuario/nuevo.tsx`. Detalle en `src/app/admin/usuario/[id].tsx` con baja lógica (confirmación) y reactivación; el admin no puede darse de baja a sí mismo (UI + RPC).
+- **Mapas (Mapbox)**: `public.pedidos` incluye `lat`/`lng` (`double precision`, nullable; los pedidos previos no tienen). `src/hooks/use-pedido-form.ts` expone `capturarUbicacion`/`quitarUbicacion` con `expo-location` y `src/components/pedido-form.tsx` muestra la sección "Ubicación (para el mapa)". `src/components/mapa-pedidos.tsx` usa `@rnmapbox/maps` (`MapView`, `Camera`, `UserLocation`, un `PointAnnotation` por pedido con coordenadas) y abre la app de mapas nativa con `Linking` al tocar un pin; `mapa-pedidos.web.tsx` es el fallback de web (el SDK nativo no está disponible ahí). La tab `Mapa` (`src/app/(tabs)/mapa.tsx`) es visible para ambos roles: el vendedor ve sus pedidos activos y el admin todos. `src/data/mapa-repository.ts` (`abrirMapa()`) llama al RPC `incrementar_mapa_contador` en cada foco de la tab; `public.mapa_uso` es de solo lectura para autenticados, reinicia por mes y activa `bandera` al llegar a 4500 (la tab muestra el aviso de límite). `src/lib/mapbox.ts` configura `Mapbox.setAccessToken` una vez desde `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` (llamado en `_layout.tsx`); el módulo es nativo y se prueba en development build, no en Expo Go. El `require('@rnmapbox/maps')` está protegido con `try/catch` en `lib/mapbox.ts` y `mapa-pedidos.tsx`, así que en Expo Go la app arranca igual y la tab Mapa muestra un aviso en lugar de crashear.
 - **Mocks**: `src/mocks/pedidos.ts` is seed/reference only; it must not be imported at runtime. Offline SQLite/NetInfo desalojo remains pending.
 
 ## Expo has changed — do not trust your training data
@@ -62,13 +63,13 @@ src/
 │   ├── _layout.tsx         # Root Stack + AuthProvider + session guards + theme
 │   ├── login.tsx           # Email/password login
 │   ├── admin/usuario/      # Admin-only user alta (nuevo.tsx) y detalle/baja/reactivación ([id].tsx)
-│   ├── (tabs)/             # JS Tabs: index (Pedidos), historial, dashboard, usuarios
+│   ├── (tabs)/             # JS Tabs: index (Pedidos), mapa, historial, dashboard, usuarios
 │   └── pedido/             # nuevo.tsx (create) and [id].tsx (detail/edit)
-├── components/     # Reusable UI (cards, form controls, empty/error states, modals)
+├── components/     # Reusable UI (cards, form controls, empty/error states, modals, mapa)
 ├── constants/      # App constants (theme tokens in theme.ts)
-├── data/           # Supabase repositories (pedidos, vendedores, storage)
+├── data/           # Supabase repositories (pedidos, vendedores, storage, mapa)
 ├── hooks/          # Reusable hooks (data loading, form state, auth, theme)
-├── lib/            # Supabase client
+├── lib/            # Supabase client + Mapbox token setup
 ├── mocks/          # Seed/reference fixtures only (no runtime imports)
 ├── types/          # Domain types (Pedido, ComentarioPedido, PerfilUsuario, etc.)
 ├── utils/          # Dates, validation and input mapping helpers
@@ -85,7 +86,7 @@ scripts/            # Project scripts (reset-project.js)
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/`.
 - Root layout: `src/app/_layout.tsx` wraps the app in `AuthProvider` and guards routes by session. Unauthenticated users are routed to `login`; authenticated users get a `Stack` with `(tabs)` (`headerShown: false`), `pedido/nuevo`, `pedido/[id]`, `admin/usuario/nuevo`, and `admin/usuario/[id]`.
-- Tabs are **JavaScript tabs** (`Tabs` from `expo-router`) in `src/app/(tabs)/_layout.tsx`: `dashboard`, `index` (Pedidos), `historial`, `usuarios`. Dashboard and Usuarios are hidden with `href: null` when the role is `vendedor`. The tabs header shows only “Salir”.
+- Tabs are **JavaScript tabs** (`Tabs` from `expo-router`) in `src/app/(tabs)/_layout.tsx`: `dashboard`, `index` (Pedidos), `mapa`, `historial`, `usuarios`. Dashboard and Usuarios are hidden with `href: null` when the role is `vendedor`; Mapa is visible to both roles. The tabs header shows only “Salir”.
 - Import `Link`, `router`, `useLocalSearchParams` from `expo-router` when needed.
 - `app.json` enables `experiments.typedRoutes` — prefer typed routes.
 - Docs: https://docs.expo.dev/router/introduction.md
@@ -98,12 +99,13 @@ scripts/            # Project scripts (reset-project.js)
 - Support light and dark mode. `app.json` sets `userInterfaceStyle: "automatic"`.
 - Keep styles consistent with existing `StyleSheet.create` patterns and `Spacing` tokens.
 - On web, inactive tabs stay mounted inside `[inert]` containers; scope DOM-based checks to active elements.
-- Layout components: `ListaPedidos` owns the loading/error/empty/list states shared by Pedidos and Historial; `PedidoForm` + `usePedidoForm` are shared by create and edit; `DiscardChangesModal` handles unsaved-changes exits; `FotoDomicilio` handles multi-photo capture/grid with a full-screen navigable viewer and remove; `ComentarioItem` renders comments and the author's edit/delete actions.
+- Layout components: `ListaPedidos` owns the loading/error/empty/list states shared by Pedidos and Historial; `PedidoForm` + `usePedidoForm` are shared by create and edit; `DiscardChangesModal` handles unsaved-changes exits; `FotoDomicilio` handles multi-photo capture/grid with a full-screen navigable viewer and remove; `ComentarioItem` renders comments and the author's edit/delete actions; `MapaPedidos` renders the native Mapbox map and pins (web fallback in `mapa-pedidos.web.tsx`).
 
 ## Config & Platform notes
 
 - **App config**: `app.json` (scheme `pinarapp`, portrait, typed routes, React Compiler experiment enabled).
 - **Permisos cámara/galería**: `app.json` includes the `expo-image-picker` plugin with Spanish `photosPermission` / `cameraPermission`; Expo Go already bundles the module.
+- **Permisos ubicación / Mapbox**: `app.json` includes the `expo-location` plugin with Spanish `locationWhenInUsePermission` and the `@rnmapbox/maps` config plugin. `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN` (public `pk.…`) goes in `.env` (gitignored). `@rnmapbox/maps` is native and **not available in Expo Go**: test in a development build (`npx expo run:ios|android` or `eas build --profile development`). On web the map shows a fallback because `mapbox-gl` is not installed.
 - **Web**: `app.json` sets `web.output: "server"`.
 - **CNG**: If `ios/` and `android/` directories do not exist, they are generated. Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - **Expo Go**: Only includes its bundled native modules. After adding a library with native code, create a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
@@ -114,3 +116,7 @@ scripts/            # Project scripts (reset-project.js)
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`).
 Run EAS CLI as `npx eas-cli@latest <command>` (npm project).
 Docs: https://docs.expo.dev/eas/index.md
+
+- `eas.json` defines the profiles: `development` (`developmentClient: true`, internal APK), `preview` (internal APK) and `production` (auto-increment).
+- `expo-dev-client` is installed. Install the development build once (`npx eas-cli@latest build --profile development --platform android`), then run `npx expo start --dev-client`; JS changes hot-reload, but new native modules or `app.json`/plugin changes require a new build.
+- App IDs: Android `com.pedrorb.pinarapp`, iOS `com.pedrorb.pinarapp`; the EAS `projectId` lives in `app.json` under `expo.extra.eas`. `@rnmapbox/maps` is native and never runs in Expo Go.

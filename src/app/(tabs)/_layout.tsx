@@ -82,6 +82,19 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="mapa"
+        options={{
+          title: "Mapa",
+          tabBarIcon: ({ color, size }) => (
+            <SymbolView
+              name={{ ios: "map", android: "map", web: "map" }}
+              tintColor={color}
+              size={size}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="historial"
         options={{
           title: "Historial",
