@@ -2,7 +2,7 @@
 
 Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captura, seguimiento y control de pedidos levantados casa por casa (_cambaceo_). Centraliza la operación en una arquitectura **Offline-First**, reemplazando el registro informal por chats de WhatsApp y notas manuales mediante validación estricta de datos y sincronización automática en la nube.
 
-> **Estado actual:** las cuatro pantallas (Pedidos, DetallePedido, Historial y Dashboard) ya funcionan sobre datos mock en memoria con roles simulados (la app inicia como **Admin**; el switch del header permite pasar a **Vendedor**). Persistencia, sincronización y backend siguen siendo el objetivo (ver _Arquitectura objetivo_).
+> **Estado actual:** las cuatro pantallas (Pedidos, DetallePedido, Historial y Dashboard) más Login y Admin/Usuarios funcionan conectadas a **Supabase (Postgres + Auth)** con roles reales (`vendedor`/`admin`). La sincronización **offline** (SQLite/NetInfo/desalojo) y las **fotos** (cámara/Storage) siguen pendientes (ver _Arquitectura objetivo_ y pendientes).
 
 > **Alcance del sistema:** Enfocado exclusivamente en el levantamiento, edición y trazabilidad de pedidos (no incluye módulos de cobranza ni gestión de abonos).
 
@@ -13,12 +13,15 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captur
 ### Roles de Usuario
 
 - **Vendedor:**
+  - Inicia sesión con email y contraseña.
   - Visualiza únicamente sus propios pedidos activos e historial.
-  - Registra nuevos pedidos con soporte completo **sin conexión a internet**.
-  - Edita pedidos existentes, actualiza su estado y agrega comentarios adicionales.
+  - Registra nuevos pedidos y edita los existentes, actualiza su estado y consulta comentarios.
+  - **Pendiente:** soporte completo sin conexión a internet (offline-first).
 - **Administrador:**
   - Acceso global a los pedidos de todos los vendedores.
-  - **Mini Dashboard** con métricas en tiempo real (pedidos levantados vs. pedidos entregados/completados) y actualización rápida agitando el dispositivo (**Acelerómetro**).
+  - **Mini Dashboard** con métricas (total, por estado y por vendedor).
+  - **Gestión de usuarios:** lista vendedores y da de alta usuarios (email, contraseña, nombre, rol).
+  - **Pendiente:** actualización rápida agitando el dispositivo (**Acelerómetro**).
 
 ### Experiencia de Usuario (UI/UX)
 
@@ -62,35 +65,34 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captur
 
 ## Stack Tecnológico
 
-> Dependencias objetivo; hoy la app usa únicamente Expo SDK 58, expo-router, expo-symbols y React Native.
-
-- **Core:** React Native + Expo SDK 58 + TypeScript (enfocado en Android)
-- **Persistencia Local:** `expo-sqlite` + `expo-file-system` + `@react-native-community/netinfo`
-- **Backend & Cloud:** Supabase (PostgreSQL, Auth, Storage, `pg_cron`)
-- **Estado y Formularios:** TanStack Query, React Hook Form + Zod
-- **Navegación y UI:** `@react-navigation/native-stack`, `@react-navigation/bottom-tabs`, `expo-blur`
-- **Hardware y Sensores:** `expo-sensors` (Accelerometer), `expo-image-picker`, `expo-haptics`
+- **Core:** React Native + Expo SDK 58 + TypeScript
+- **Navegación y UI:** Expo Router, React Native, `expo-symbols`
+- **Backend & Cloud (conectado):** Supabase (`@supabase/supabase-js`) con PostgreSQL, Auth, RLS, RPC y `pg_cron`; cliente con `@react-native-async-storage/async-storage` y `react-native-url-polyfill`
+- **Pendiente:** `expo-sqlite` + `expo-file-system` + `@react-native-community/netinfo` (offline-first), Supabase Storage + `expo-image-picker` (fotos), TanStack Query / React Hook Form + Zod, `expo-sensors` (acelerómetro), `expo-haptics`
 
 ---
 
 ## Arquitectura del Proyecto
 
-### Estructura actual (datos mock)
+### Estructura actual (Supabase conectado)
 
-La app implementa las cuatro pantallas del producto sobre un repositorio mock en memoria (sin backend, auth ni persistencia todavía).
+La app implementa las pantallas del producto conectadas a Supabase (Postgres + Auth). Offline/fotos siguen pendientes.
 
 ```text
 src/
 ├── app/                    # Rutas Expo Router (file-based)
-│   ├── _layout.tsx         # Stack raíz + RolProvider + tema
+│   ├── _layout.tsx         # Stack raíz + AuthProvider + guards de sesión
+│   ├── login.tsx           # Login email/contraseña
+│   ├── admin/usuarios.tsx  # Alta/listado de usuarios (admin)
 │   ├── (tabs)/             # Tabs JS: index (Pedidos), historial, dashboard
 │   └── pedido/             # nuevo.tsx (alta) y [id].tsx (detalle/edición)
 ├── components/             # UI reutilizable (tarjetas, formularios, estados, modales)
 ├── constants/theme.ts      # Tokens Indigo (light/dark) y colores de estado
-├── data/                   # Repositorio mock asíncrono (pedidos + estadísticas)
-├── hooks/                  # usePedidos, usePedido, useEstadisticas, useRol, useTheme…
-├── mocks/pedidos.ts        # Dataset de 14 pedidos y 3 vendedores
-├── types/pedido.ts         # Modelo de dominio (Pedido, ComentarioPedido, roles)
+├── data/                   # Repositorios Supabase (pedidos, vendedores)
+├── hooks/                  # usePedidos, usePedido, useEstadisticas, useAuth, useTheme…
+├── lib/supabase.ts         # Cliente Supabase (AsyncStorage + URL polyfill)
+├── mocks/pedidos.ts        # Fixtures seed/referencia (sin uso en runtime)
+├── types/pedido.ts         # Modelo de dominio (Pedido, ComentarioPedido, PerfilUsuario)
 ├── utils/                  # Fechas, validación y mapeo de inputs
 └── global.css              # Variables de tipografía web
 ```
@@ -124,65 +126,28 @@ src/
 
 ## Configuración de Supabase
 
-### 1. Tablas y Automatización (`pg_cron`)
+El backend está conectado a Supabase (Postgres + Auth). El esquema real aplicado está en `specs/02-supabase-backend.md` e incluye:
 
-Ejecuta el siguiente script en el **SQL Editor** de tu proyecto en Supabase:
+- Tablas: `public.vendedores`, `public.pedidos`, `public.pedido_comentarios`.
+- RLS por rol (`vendedor` ve lo propio, `admin` ve todo) y trigger `handle_new_user` para alta en `vendedores`.
+- Búsqueda insensible a acentos con `unaccent` + columna generada `_busqueda` + índice `pg_trgm`.
+- RPC `obtener_estadisticas` para el Dashboard.
+- Jobs `pg_cron`: `marcar-pedidos-atrasados` y `purgar-historial-21-dias`.
 
-```sql
-CREATE TABLE public.pedidos (
-  id UUID PRIMARY KEY,
-  vendedor_id UUID NOT NULL REFERENCES auth.users(id),
-  nombre TEXT NOT NULL,
-  apellidos TEXT NOT NULL,
-  telefono VARCHAR(10) NOT NULL,
-  calle TEXT NOT NULL,
-  colonia TEXT NOT NULL,
-  numero_casa TEXT NOT NULL,
-  observaciones TEXT NOT NULL,
-  tipo_pago TEXT NOT NULL CHECK (tipo_pago IN ('credito', 'contado')),
-  articulo TEXT NOT NULL,
-  fecha_entrega DATE NOT NULL,
-  estado TEXT NOT NULL DEFAULT 'pendiente'
-    CHECK (estado IN ('pendiente', 'atrasado', 'completo', 'cancelado')),
-  foto_domicilio_url TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+### Variables de entorno
 
-CREATE TABLE public.pedido_comentarios (
-  id UUID PRIMARY KEY,
-  pedido_id UUID NOT NULL REFERENCES public.pedidos(id) ON DELETE CASCADE,
-  autor_id UUID NOT NULL REFERENCES auth.users(id),
-  texto TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+Crea un archivo `.env` en la raíz (gitignored):
 
--- Job diario (00:05): marcar pedidos vencidos como 'atrasado'
-SELECT cron.schedule(
-  'marcar-pedidos-atrasados',
-  '5 0 * * *',
-  $$
-    UPDATE public.pedidos
-    SET estado = 'atrasado', updated_at = NOW()
-    WHERE estado = 'pendiente' AND fecha_entrega < CURRENT_DATE;
-  $$
-);
-
--- Job diario (02:30): purgar historial mayor a 21 días
-SELECT cron.schedule(
-  'purgar-historial-21-dias',
-  '30 2 * * *',
-  $$
-    DELETE FROM public.pedidos
-    WHERE estado IN ('completo', 'cancelado')
-      AND updated_at < NOW() - INTERVAL '21 days';
-  $$
-);
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://<tu-proyecto>.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=<tu-anon-key>
 ```
 
-### 2. Storage
+> Usa solo la anon/publishable key en `EXPO_PUBLIC_*`. Nunca expongas `sb_secret_*` en el cliente.
 
-- Crea un bucket en **Supabase Storage** llamado `fachadas-pedidos` para almacenar las fotografías opcionales de los domicilios.
+### Storage (pendiente)
+
+- Cuando se implemente fotos, crear bucket `fachadas-pedidos` en Supabase Storage.
 
 ---
 
@@ -196,16 +161,7 @@ cd cambaceo-pedidos
 npm install
 ```
 
-### 2. Variables de entorno
-
-Crea un archivo `.env` en la raíz del proyecto:
-
-```env
-EXPO_PUBLIC_SUPABASE_URL=[https://tu-proyecto.supabase.co](https://tu-proyecto.supabase.co)
-EXPO_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key
-```
-
-### 3. Prebuild y Compilación Local por USB
+### 2. Prebuild y Compilación Local por USB
 
 Conecta un dispositivo Android físico con depuración USB activada y ejecuta:
 

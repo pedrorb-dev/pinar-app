@@ -24,13 +24,13 @@ import { Spacing } from "@/constants/theme";
 import { actualizarPedido } from "@/data/pedidos-repository";
 import { usePedido } from "@/hooks/use-pedido";
 import { usePedidoForm } from "@/hooks/use-pedido-form";
-import { useRol } from "@/hooks/use-rol";
+import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { mismosDatos, pedidoAInput } from "@/utils/pedido-input";
 
 export default function DetallePedidoScreen() {
   const theme = useTheme();
-  const { rol, usuarioActual } = useRol();
+  const { rol, usuarioActual } = useAuth();
 
   const parametros = useLocalSearchParams<{ id: string }>();
   const id =

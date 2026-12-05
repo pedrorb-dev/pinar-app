@@ -19,12 +19,12 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { crearPedido } from '@/data/pedidos-repository';
 import { usePedidoForm } from '@/hooks/use-pedido-form';
-import { useRol } from '@/hooks/use-rol';
+import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function NuevoPedidoScreen() {
   const theme = useTheme();
-  const { usuarioActual } = useRol();
+  const { usuarioActual } = useAuth();
   const { valor, errores, tocado, cambiar, validar } = usePedidoForm();
 
   const [guardando, setGuardando] = useState(false);
@@ -91,7 +91,7 @@ export default function NuevoPedidoScreen() {
       <ThemedView style={styles.pantalla}>
         <EmptyState
           titulo="Solo vendedores"
-          mensaje="Cambia al rol Vendedor para levantar un pedido."
+          mensaje="Tu cuenta no tiene permisos para levantar pedidos."
         />
       </ThemedView>
     );

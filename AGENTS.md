@@ -13,18 +13,18 @@ Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 ## Product direction
 
 - `README.md` describes the target product: **"Cambaceo Pedidos"**, an offline-first field order-capture app (roles, Supabase sync, SQLite, dashboard, etc.).
-- The current app implements the **four product screens on in-memory mocks** (spec `specs/01-screens-estructura-mock.md`): Pedidos, DetallePedido, Historial and Dashboard, with a simulated role switch.
-- Treat `README.md` as product/domain requirements. Do not assume README-described features, dependencies, or Clean Architecture folders exist unless you verify them in code.
+- The current app implements the four product screens backed by **Supabase (Postgres + Auth)** per `specs/01-screens-estructura-mock.md` and `specs/02-supabase-backend.md`: Pedidos, DetallePedido, Historial, Dashboard, Login and Admin/Usuarios.
+- Treat `README.md` as product/domain requirements. Do not assume README-described features, dependencies, or Clean Architecture folders exist unless you verify them in code (offline SQLite/NetInfo, fotos/Storage, and Clean Architecture layers are still pending).
 - When implementing README features, update this file and keep docs/code aligned.
 
-## Mock data & simulated role
+## Backend, auth & data
 
-- No backend, auth, SQLite or Supabase yet: all data lives in memory and resets on reload.
-- `src/mocks/pedidos.ts` holds the 14-pedido dataset (3 vendors, 8 active, 6 history); editing it changes the fixtures.
-- `src/data/pedidos-repository.ts` is the async data boundary (`listarPedidos`, `obtenerPedido`, `crearPedido`, `actualizarPedido`, `cambiarEstado`, `obtenerEstadisticas`). Screens/hooks must go through it so the mock can be swapped for a real repository later.
-- `RETARDO_MOCK_MS = 400` simulates latency and `SIMULAR_ERROR` toggles the error states. Mock changes are shared across screens until a full reload.
-- `src/hooks/use-rol.tsx` provides the simulated role (`admin` by default, switchable to `vendedor` from the Pedidos header) and `usuarioActual` (`vnd-001` for the vendor, `null` for admin).
-- Business rules implemented in mocks: accent/case-insensitive search, `fechaEntrega` sorting and `hoy`/`7 días` filters, active vs. history split, and new orders defaulting to `pendiente`.
+- **Supabase** (project configured via env): `src/lib/supabase.ts` creates the client with `@react-native-async-storage/async-storage` session storage and `react-native-url-polyfill`. Requires `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env` (gitignored); never put `sb_secret_*` in `EXPO_PUBLIC_*`.
+- **Auth real**: `src/hooks/use-auth.tsx` provides `AuthProvider/useAuth` (`sesion`, `perfil`, `rol`, `usuarioActual`, `cargando`, `iniciarSesion`, `cerrarSesion`). `src/app/login.tsx` handles email/password login. `src/app/_layout.tsx` guards routes by session; unauthenticated users see `/login`.
+- **Roles reales**: `vendedor` / `admin` come from `public.vendedores`. `usuarioActual` is the vendedor id for vendors and `null` for admin (keeps existing filter logic). The Dashboard tab is hidden for vendors; admin-only “Usuarios” is linked from the tabs header.
+- **Repositorios Supabase**: `src/data/pedidos-repository.ts` is the async data boundary (`listarPedidos`, `obtenerPedido`, `crearPedido`, `actualizarPedido`, `cambiarEstado`, `obtenerEstadisticas`) against Postgres/RPC, keeping the same signatures and snake_case↔camelCase mapping. `src/data/vendedores-repository.ts` lists vendors and creates users via `supabase.auth.signUp` with `options.data={nombre,rol}` (trigger `handle_new_user` creates `public.vendedores`; email confirmation should stay enabled to avoid replacing the admin session).
+- **Admin users**: `src/app/admin/usuarios.tsx` lists vendors and provides alta (nombre, email, contraseña, rol), guarded for admin UI.
+- **Mocks**: `src/mocks/pedidos.ts` is seed/reference only; it must not be imported at runtime. Offline SQLite/NetInfo desalojo and fotos/Storage remain pending.
 
 ## Expo has changed — do not trust your training data
 
@@ -56,15 +56,18 @@ Run `npm run lint` and `npx tsc --noEmit` before declaring any task done.
 ```text
 src/
 ├── app/            # Expo Router routes (file-based). Every file is a screen; _layout.tsx defines navigators.
-│   ├── _layout.tsx         # Root Stack + RolProvider + theme
+│   ├── _layout.tsx         # Root Stack + AuthProvider + session guards + theme
+│   ├── login.tsx           # Email/password login
+│   ├── admin/usuarios.tsx  # Admin-only user listing and alta
 │   ├── (tabs)/             # JS Tabs: index (Pedidos), historial, dashboard
 │   └── pedido/             # nuevo.tsx (create) and [id].tsx (detail/edit)
 ├── components/     # Reusable UI (cards, form controls, empty/error states, modals)
 ├── constants/      # App constants (theme tokens in theme.ts)
-├── data/           # Async repository backed by the in-memory mocks
-├── hooks/          # Reusable hooks (data loading, form state, role, theme)
-├── mocks/          # In-memory fixtures (pedidos + vendedores)
-├── types/          # Domain types (Pedido, ComentarioPedido, etc.)
+├── data/           # Supabase repositories (pedidos, vendedores)
+├── hooks/          # Reusable hooks (data loading, form state, auth, theme)
+├── lib/            # Supabase client
+├── mocks/          # Seed/reference fixtures only (no runtime imports)
+├── types/          # Domain types (Pedido, ComentarioPedido, PerfilUsuario, etc.)
 ├── utils/          # Dates, validation and input mapping helpers
 └── global.css      # Web font CSS variables imported by theme.ts
 assets/             # Images, fonts, and static assets
@@ -78,8 +81,8 @@ scripts/            # Project scripts (reset-project.js)
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/`.
-- Root layout: `src/app/_layout.tsx` wraps the app in `RolProvider` and a `Stack` with `(tabs)` (`headerShown: false`), `pedido/nuevo` and `pedido/[id]`.
-- Tabs are **JavaScript tabs** (`Tabs` from `expo-router`) in `src/app/(tabs)/_layout.tsx`; the Dashboard tab is hidden with `href: null` when the role is `vendedor`.
+- Root layout: `src/app/_layout.tsx` wraps the app in `AuthProvider` and guards routes by session. Unauthenticated users are routed to `login`; authenticated users get a `Stack` with `(tabs)` (`headerShown: false`), `pedido/nuevo`, `pedido/[id]`, and `admin/usuarios`.
+- Tabs are **JavaScript tabs** (`Tabs` from `expo-router`) in `src/app/(tabs)/_layout.tsx`; the Dashboard tab is hidden with `href: null` when the role is `vendedor`. The tabs header shows logout and, for admins, a link to “Usuarios”.
 - Import `Link`, `router`, `useLocalSearchParams` from `expo-router` when needed.
 - `app.json` enables `experiments.typedRoutes` — prefer typed routes.
 - Docs: https://docs.expo.dev/router/introduction.md

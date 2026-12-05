@@ -1,15 +1,43 @@
-import { Tabs } from "expo-router";
+import { router, Tabs } from "expo-router";
+import { Pressable, StyleSheet, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 
-import { RolSwitch } from "@/components/rol-switch";
 import { Colors, Spacing } from "@/constants/theme";
+import { useAuth } from "@/hooks/use-auth";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { useRol } from "@/hooks/use-rol";
+import { ThemedText } from "@/components/themed-text";
 
 export default function TabsLayout() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === "dark" ? "dark" : "light"];
-  const { rol } = useRol();
+  const { rol, cerrarSesion } = useAuth();
+
+  const headerRight = () => (
+    <View style={styles.headerActions}>
+      {rol === "admin" ? (
+        <Pressable
+          onPress={() => router.push("/admin/usuarios")}
+          accessibilityRole="button"
+          accessibilityLabel="Administrar usuarios"
+          style={({ pressed }) => [styles.headerBtn, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <ThemedText type="smallBold" style={{ color: colors.primary }}>
+            Usuarios
+          </ThemedText>
+        </Pressable>
+      ) : null}
+      <Pressable
+        onPress={() => void cerrarSesion()}
+        accessibilityRole="button"
+        accessibilityLabel="Cerrar sesión"
+        style={({ pressed }) => [styles.headerBtn, { opacity: pressed ? 0.7 : 1 }]}
+      >
+        <ThemedText type="smallBold" style={{ color: colors.primary }}>
+          Salir
+        </ThemedText>
+      </Pressable>
+    </View>
+  );
 
   return (
     <Tabs
@@ -27,6 +55,7 @@ export default function TabsLayout() {
         },
         headerTintColor: colors.text,
         headerShadowVisible: false,
+        headerRight,
       }}
     >
       <Tabs.Screen
@@ -51,7 +80,6 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: "Pedidos",
-          headerRight: () => <RolSwitch />,
           tabBarIcon: ({ color, size }) => (
             <SymbolView
               name={{
@@ -85,3 +113,15 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginRight: Spacing.two,
+  },
+  headerBtn: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+});

@@ -1,13 +1,14 @@
-import { PEDIDOS_MOCK, VENDEDORES } from "@/mocks/pedidos";
+import { supabase } from '@/lib/supabase';
 import type {
+  ComentarioPedido,
   EstadoPedido,
   NuevoPedidoInput,
   Pedido,
   Vendedor,
-} from "@/types/pedido";
-import { diasDesdeHoy, hoy } from "@/utils/fecha";
+} from '@/types/pedido';
+import { diasDesdeHoy, hoy } from '@/utils/fecha';
 
-export type FiltroFechas = "hoy" | "semana" | "todas";
+export type FiltroFechas = 'hoy' | 'semana' | 'todas';
 
 export type FiltrosPedidos = {
   busqueda?: string;
@@ -36,31 +37,57 @@ export type DashboardStats = {
   porVendedor: VendedorStats[];
 };
 
-export const RETARDO_MOCK_MS = 400;
-
-export const SIMULAR_ERROR = false;
-
-const ESTADOS_ACTIVOS: readonly EstadoPedido[] = ["pendiente", "atrasado"];
-const ESTADOS_HISTORIAL: readonly EstadoPedido[] = ["completo", "cancelado"];
+const ESTADOS_ACTIVOS: readonly EstadoPedido[] = ['pendiente', 'atrasado'];
+const ESTADOS_HISTORIAL: readonly EstadoPedido[] = ['completo', 'cancelado'];
 
 const ACENTOS: Record<string, string> = {
-  á: "a",
-  é: "e",
-  í: "i",
-  ó: "o",
-  ú: "u",
-  ü: "u",
-  ñ: "n",
+  á: 'a',
+  é: 'e',
+  í: 'i',
+  ó: 'o',
+  ú: 'u',
+  ü: 'u',
+  ñ: 'n',
 };
 
-/**
- * Estado en memoria del "backend" mock. Se reinicia al recargar el bundle,
- * que es lo esperado en esta fase sin persistencia.
- */
-let pedidos: Pedido[] = PEDIDOS_MOCK.map((pedido) => ({
-  ...pedido,
-  comentarios: [...pedido.comentarios],
-}));
+const PEDIDO_SELECT = `
+  *,
+  vendedor:vendedores!pedidos_vendedor_id_fkey(nombre),
+  comentarios:pedido_comentarios(
+    id,
+    texto,
+    creado_en,
+    autor:vendedores!pedido_comentarios_autor_id_fkey(nombre)
+  )
+`;
+
+type ComentarioRow = {
+  id: string;
+  texto: string;
+  creado_en: string;
+  autor: { nombre: string } | { nombre: string }[] | null;
+};
+
+type PedidoRow = {
+  id: string;
+  vendedor_id: string;
+  nombre: string;
+  apellidos: string;
+  telefono: string;
+  calle: string;
+  colonia: string;
+  numero_casa: string;
+  observaciones: string;
+  tipo_pago: Pedido['tipoPago'];
+  articulo: string;
+  fecha_entrega: string;
+  estado: EstadoPedido;
+  foto_domicilio_url: string | null;
+  creado_en: string;
+  actualizado_en: string;
+  vendedor: { nombre: string } | { nombre: string }[] | null;
+  comentarios: ComentarioRow[] | null;
+};
 
 function normalizar(texto: string): string {
   return texto
@@ -69,205 +96,248 @@ function normalizar(texto: string): string {
     .trim();
 }
 
-function esperar<T>(resultado: () => T): Promise<T> {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      if (SIMULAR_ERROR) {
-        reject(
-          new Error("No se pudieron cargar los datos. Revisa tu conexión."),
-        );
-        return;
-      }
-
-      try {
-        resolve(resultado());
-      } catch (error) {
-        reject(error);
-      }
-    }, RETARDO_MOCK_MS);
-  });
+function nombreRelacion(
+  relacion: { nombre: string } | { nombre: string }[] | null | undefined,
+): string {
+  if (!relacion) return '';
+  if (Array.isArray(relacion)) return relacion[0]?.nombre ?? '';
+  return relacion.nombre;
 }
 
-function coincideBusqueda(pedido: Pedido, busqueda?: string): boolean {
-  const termino = normalizar(busqueda ?? "");
-  if (!termino) {
-    return true;
-  }
-
-  return [
-    pedido.nombre,
-    pedido.apellidos,
-    pedido.telefono,
-    pedido.colonia,
-  ].some((campo) => normalizar(campo).includes(termino));
+function mapearComentario(row: ComentarioRow): ComentarioPedido {
+  return {
+    id: row.id,
+    autor: nombreRelacion(row.autor),
+    texto: row.texto,
+    creadoEn: row.creado_en,
+  };
 }
 
-function coincideFecha(fechaEntrega: string, fechas?: FiltroFechas): boolean {
-  if (!fechas || fechas === "todas") {
-    return true;
-  }
+function mapearPedido(row: PedidoRow): Pedido {
+  const comentarios = (row.comentarios ?? [])
+    .map(mapearComentario)
+    .sort((a, b) => a.creadoEn.localeCompare(b.creadoEn));
 
-  if (fechas === "hoy") {
-    return fechaEntrega === hoy();
-  }
-
-  // `semana`: próximos 7 días, hoy incluido.
-  return fechaEntrega >= hoy() && fechaEntrega <= diasDesdeHoy(6);
+  return {
+    id: row.id,
+    vendedorId: row.vendedor_id,
+    vendedorNombre: nombreRelacion(row.vendedor),
+    nombre: row.nombre,
+    apellidos: row.apellidos,
+    telefono: row.telefono,
+    calle: row.calle,
+    colonia: row.colonia,
+    numeroCasa: row.numero_casa,
+    observaciones: row.observaciones,
+    tipoPago: row.tipo_pago,
+    articulo: row.articulo,
+    fechaEntrega: row.fecha_entrega,
+    estado: row.estado,
+    fotoDomicilio: row.foto_domicilio_url,
+    comentarios,
+    creadoEn: row.creado_en,
+    actualizadoEn: row.actualizado_en,
+  };
 }
 
-function siguienteId(): string {
-  const ultimo = pedidos.reduce((max, pedido) => {
-    const numero = Number(pedido.id.replace(/\D/g, ""));
-    return Number.isFinite(numero) ? Math.max(max, numero) : max;
-  }, 0);
-
-  return `ped-${String(ultimo + 1).padStart(3, "0")}`;
+function mensajeError(error: { message: string }, respaldo: string): string {
+  return error.message || respaldo;
 }
 
-function buscarPedido(id: string): Pedido {
-  const pedido = pedidos.find((candidato) => candidato.id === id);
-  if (!pedido) {
-    throw new Error(`No existe el pedido ${id}.`);
-  }
-
-  return pedido;
-}
-
-function contarEstados(pedidos: Pedido[]): Record<EstadoPedido, number> {
-  const porEstado: Record<EstadoPedido, number> = {
+function porEstadoVacio(): Record<EstadoPedido, number> {
+  return {
     pendiente: 0,
     atrasado: 0,
     completo: 0,
     cancelado: 0,
   };
-
-  for (const pedido of pedidos) {
-    porEstado[pedido.estado] += 1;
-  }
-
-  return porEstado;
 }
 
 /** Lista pedidos aplicando búsqueda, fecha, vendedor y ciclo de vida. */
-export function listarPedidos(filtros: FiltrosPedidos = {}): Promise<Pedido[]> {
-  return esperar(() =>
-    pedidos
-      .filter((pedido) => {
-        if (filtros.historial === undefined) {
-          return true;
-        }
+export async function listarPedidos(
+  filtros: FiltrosPedidos = {},
+): Promise<Pedido[]> {
+  let query = supabase.from('pedidos').select(PEDIDO_SELECT);
 
-        const estados = filtros.historial ? ESTADOS_HISTORIAL : ESTADOS_ACTIVOS;
-        return estados.includes(pedido.estado);
-      })
-      .filter((pedido) =>
-        filtros.vendedorId ? pedido.vendedorId === filtros.vendedorId : true,
-      )
-      .filter((pedido) => coincideBusqueda(pedido, filtros.busqueda))
-      .filter((pedido) => coincideFecha(pedido.fechaEntrega, filtros.fechas))
-      .sort((a, b) => a.fechaEntrega.localeCompare(b.fechaEntrega)),
-  );
+  if (filtros.historial !== undefined) {
+    const estados = filtros.historial ? ESTADOS_HISTORIAL : ESTADOS_ACTIVOS;
+    query = query.in('estado', [...estados]);
+  }
+
+  if (filtros.vendedorId) {
+    query = query.eq('vendedor_id', filtros.vendedorId);
+  }
+
+  const termino = normalizar(filtros.busqueda ?? '');
+  if (termino) {
+    query = query.ilike('_busqueda', `%${termino}%`);
+  }
+
+  if (filtros.fechas === 'hoy') {
+    query = query.eq('fecha_entrega', hoy());
+  } else if (filtros.fechas === 'semana') {
+    query = query.gte('fecha_entrega', hoy()).lte('fecha_entrega', diasDesdeHoy(6));
+  }
+
+  const { data, error } = await query.order('fecha_entrega', { ascending: true });
+
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudieron cargar los pedidos.'));
+  }
+
+  return ((data ?? []) as unknown as PedidoRow[]).map(mapearPedido);
 }
 
 /** Devuelve el pedido indicado o `null` si no existe. */
-export function obtenerPedido(id: string): Promise<Pedido | null> {
-  return esperar(() => pedidos.find((pedido) => pedido.id === id) ?? null);
+export async function obtenerPedido(id: string): Promise<Pedido | null> {
+  const { data, error } = await supabase
+    .from('pedidos')
+    .select(PEDIDO_SELECT)
+    .eq('id', id)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudo cargar el pedido.'));
+  }
+
+  return data ? mapearPedido(data as unknown as PedidoRow) : null;
 }
 
 /** Crea un pedido para el vendedor indicado y lo deja al inicio de la lista. */
-export function crearPedido(
+export async function crearPedido(
   input: NuevoPedidoInput,
   vendedor: Vendedor,
 ): Promise<Pedido> {
-  return esperar(() => {
-    const ahora = new Date().toISOString();
-    const nuevo: Pedido = {
-      ...input,
-      id: siguienteId(),
-      vendedorId: vendedor.id,
-      vendedorNombre: vendedor.nombre,
-      comentarios: [],
-      creadoEn: ahora,
-      actualizadoEn: ahora,
-    };
+  const ahora = new Date().toISOString();
+  const { data, error } = await supabase
+    .from('pedidos')
+    .insert({
+      vendedor_id: vendedor.id,
+      nombre: input.nombre,
+      apellidos: input.apellidos,
+      telefono: input.telefono,
+      calle: input.calle,
+      colonia: input.colonia,
+      numero_casa: input.numeroCasa,
+      observaciones: input.observaciones,
+      tipo_pago: input.tipoPago,
+      articulo: input.articulo,
+      fecha_entrega: input.fechaEntrega,
+      estado: input.estado,
+      foto_domicilio_url: input.fotoDomicilio,
+      creado_en: ahora,
+      actualizado_en: ahora,
+    })
+    .select(PEDIDO_SELECT)
+    .single();
 
-    pedidos = [nuevo, ...pedidos];
-    return nuevo;
-  });
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudo crear el pedido.'));
+  }
+
+  return mapearPedido(data as unknown as PedidoRow);
 }
 
 /** Actualiza los campos editables de un pedido existente. */
-export function actualizarPedido(
+export async function actualizarPedido(
   id: string,
   input: NuevoPedidoInput,
 ): Promise<Pedido> {
-  return esperar(() => {
-    const actual = buscarPedido(id);
-    const actualizado: Pedido = {
-      ...actual,
-      ...input,
-      actualizadoEn: new Date().toISOString(),
-    };
+  const { data, error } = await supabase
+    .from('pedidos')
+    .update({
+      nombre: input.nombre,
+      apellidos: input.apellidos,
+      telefono: input.telefono,
+      calle: input.calle,
+      colonia: input.colonia,
+      numero_casa: input.numeroCasa,
+      observaciones: input.observaciones,
+      tipo_pago: input.tipoPago,
+      articulo: input.articulo,
+      fecha_entrega: input.fechaEntrega,
+      estado: input.estado,
+      foto_domicilio_url: input.fotoDomicilio,
+      actualizado_en: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select(PEDIDO_SELECT)
+    .single();
 
-    pedidos = pedidos.map((pedido) =>
-      pedido.id === id ? actualizado : pedido,
-    );
-    return actualizado;
-  });
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudo actualizar el pedido.'));
+  }
+
+  return mapearPedido(data as unknown as PedidoRow);
 }
 
 /** Cambia solo el estado de un pedido. */
-export function cambiarEstado(
+export async function cambiarEstado(
   id: string,
   estado: EstadoPedido,
 ): Promise<Pedido> {
-  return esperar(() => {
-    const actual = buscarPedido(id);
-    const actualizado: Pedido = {
-      ...actual,
+  const { data, error } = await supabase
+    .from('pedidos')
+    .update({
       estado,
-      actualizadoEn: new Date().toISOString(),
-    };
+      actualizado_en: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select(PEDIDO_SELECT)
+    .single();
 
-    pedidos = pedidos.map((pedido) =>
-      pedido.id === id ? actualizado : pedido,
-    );
-    return actualizado;
-  });
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudo cambiar el estado del pedido.'));
+  }
+
+  return mapearPedido(data as unknown as PedidoRow);
 }
 
+type RpcPorVendedor = {
+  vendedor_id?: string;
+  vendedor_nombre?: string;
+  total?: number;
+  pendientes?: number;
+  atrasados?: number;
+  completos?: number;
+  cancelados?: number;
+};
+
+type RpcEstadisticas = {
+  total?: number;
+  por_estado?: Partial<Record<EstadoPedido, number>>;
+  por_vendedor?: RpcPorVendedor[];
+};
+
 /** Estadísticas globales o de un solo vendedor para el Dashboard. */
-export function obtenerEstadisticas(
+export async function obtenerEstadisticas(
   vendedorId?: string,
 ): Promise<DashboardStats> {
-  return esperar(() => {
-    const delAlcance = vendedorId
-      ? pedidos.filter((pedido) => pedido.vendedorId === vendedorId)
-      : pedidos;
-
-    const porVendedor: VendedorStats[] = VENDEDORES.filter(
-      (vendedor) => !vendedorId || vendedor.id === vendedorId,
-    ).map((vendedor) => {
-      const propios = pedidos.filter(
-        (pedido) => pedido.vendedorId === vendedor.id,
-      );
-      const estados = contarEstados(propios);
-
-      return {
-        vendedorId: vendedor.id,
-        vendedorNombre: vendedor.nombre,
-        total: propios.length,
-        pendientes: estados.pendiente,
-        atrasados: estados.atrasado,
-        completos: estados.completo,
-        cancelados: estados.cancelado,
-      };
-    });
-
-    return {
-      total: delAlcance.length,
-      porEstado: contarEstados(delAlcance),
-      porVendedor,
-    };
+  const { data, error } = await supabase.rpc('obtener_estadisticas', {
+    p_vendedor_id: vendedorId ?? null,
   });
+
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudieron cargar las estadísticas.'));
+  }
+
+  const stats = (data ?? {}) as RpcEstadisticas;
+  const porEstado = porEstadoVacio();
+  for (const estado of Object.keys(porEstado) as EstadoPedido[]) {
+    porEstado[estado] = Number(stats.por_estado?.[estado] ?? 0);
+  }
+
+  return {
+    total: Number(stats.total ?? 0),
+    porEstado,
+    porVendedor: (stats.por_vendedor ?? []).map((v) => ({
+      vendedorId: v.vendedor_id ?? '',
+      vendedorNombre: v.vendedor_nombre ?? '',
+      total: Number(v.total ?? 0),
+      pendientes: Number(v.pendientes ?? 0),
+      atrasados: Number(v.atrasados ?? 0),
+      completos: Number(v.completos ?? 0),
+      cancelados: Number(v.cancelados ?? 0),
+    })),
+  };
 }

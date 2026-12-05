@@ -8,12 +8,12 @@ import { ThemedView } from "@/components/themed-view";
 import { MaxContentWidth, Spacing } from "@/constants/theme";
 import type { VendedorStats } from "@/data/pedidos-repository";
 import { useEstadisticas } from "@/hooks/use-estadisticas";
-import { useRol } from "@/hooks/use-rol";
+import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 
 export default function DashboardScreen() {
   const theme = useTheme();
-  const { rol, usuarioActual } = useRol();
+  const { rol, usuarioActual } = useAuth();
   const esAdmin = rol === "admin";
 
   const { estadisticas, error, recargar } = useEstadisticas(

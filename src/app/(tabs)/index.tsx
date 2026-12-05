@@ -11,12 +11,12 @@ import { Spacing } from '@/constants/theme';
 import type { FiltroFechas } from '@/data/pedidos-repository';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePedidos } from '@/hooks/use-pedidos';
-import { useRol } from '@/hooks/use-rol';
+import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function PedidosScreen() {
   const theme = useTheme();
-  const { rol, usuarioActual } = useRol();
+  const { rol, usuarioActual } = useAuth();
 
   const [busqueda, setBusqueda] = useState('');
   const busquedaDebounced = useDebounce(busqueda, 300);

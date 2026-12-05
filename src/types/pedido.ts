@@ -9,6 +9,13 @@ export type Vendedor = {
   nombre: string;
 };
 
+// Perfil del usuario autenticado (fila de `vendedores`).
+export type PerfilUsuario = {
+  id: string; // = auth.users.id (UUID)
+  nombre: string;
+  rol: RolUsuario;
+};
+
 export type ComentarioPedido = {
   id: string;
   autor: string;
