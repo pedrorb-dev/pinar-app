@@ -5,6 +5,8 @@
 > **Fecha:** 2026-12-04
 > **Objetivo:** Añadir la captura de una foto de domicilio (cámara o galería) con `expo-image-picker` y su subida a Supabase Storage, y habilitar la creación, edición y borrado de comentarios de seguimiento en el detalle del pedido.
 
+> **Actualización (2026-12-05):** la restricción de "varias fotos por pedido" quedó implementada como extensión posterior: hasta 5 fotos por pedido persistidas en `public.pedido_fotos` (una fila por foto, con `orden`).
+
 ## Por qué existe este spec
 
 La columna `foto_domicilio_url` y la tabla `pedido_comentarios` ya existen en Postgres (SPEC 02), pero la app solo las lee: en `pedido/[id].tsx` hay un `FotoPlaceholder` de solo lectura y los comentarios se muestran sin poder agregarlos. Este spec añade el flujo de escritura de ambas, sin tocar offline (sigue pendiente en otro spec).

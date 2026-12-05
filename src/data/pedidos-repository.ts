@@ -53,6 +53,7 @@ const ACENTOS: Record<string, string> = {
 const PEDIDO_SELECT = `
   *,
   vendedor:vendedores!pedidos_vendedor_id_fkey(nombre),
+  fotos:pedido_fotos(id, url, orden),
   comentarios:pedido_comentarios(
     id,
     autor_id,
@@ -61,6 +62,12 @@ const PEDIDO_SELECT = `
     autor:vendedores!pedido_comentarios_autor_id_fkey(nombre)
   )
 `;
+
+type FotoRow = {
+  id: string;
+  url: string;
+  orden: number;
+};
 
 type ComentarioRow = {
   id: string;
@@ -84,7 +91,7 @@ type PedidoRow = {
   articulo: string;
   fecha_entrega: string;
   estado: EstadoPedido;
-  foto_domicilio_url: string | null;
+  fotos: FotoRow[] | null;
   creado_en: string;
   actualizado_en: string;
   vendedor: { nombre: string } | { nombre: string }[] | null;
@@ -121,6 +128,11 @@ function mapearPedido(row: PedidoRow): Pedido {
     .map(mapearComentario)
     .sort((a, b) => a.creadoEn.localeCompare(b.creadoEn));
 
+  const fotos = (row.fotos ?? [])
+    .slice()
+    .sort((a, b) => a.orden - b.orden)
+    .map((foto) => ({ id: foto.id, url: foto.url }));
+
   return {
     id: row.id,
     vendedorId: row.vendedor_id,
@@ -136,7 +148,7 @@ function mapearPedido(row: PedidoRow): Pedido {
     articulo: row.articulo,
     fechaEntrega: row.fecha_entrega,
     estado: row.estado,
-    fotoDomicilio: row.foto_domicilio_url,
+    fotos,
     comentarios,
     creadoEn: row.creado_en,
     actualizadoEn: row.actualizado_en,
@@ -206,6 +218,44 @@ export async function obtenerPedido(id: string): Promise<Pedido | null> {
   return data ? mapearPedido(data as unknown as PedidoRow) : null;
 }
 
+/** Reemplaza por completo las fotos de un pedido manteniendo el orden. */
+async function reemplazarFotos(
+  pedidoId: string,
+  fotos: string[],
+): Promise<void> {
+  const { error: errorBorrado } = await supabase
+    .from('pedido_fotos')
+    .delete()
+    .eq('pedido_id', pedidoId);
+
+  if (errorBorrado) {
+    throw new Error(
+      mensajeError(
+        errorBorrado,
+        'No se pudieron actualizar las fotos del pedido.',
+      ),
+    );
+  }
+
+  if (fotos.length === 0) {
+    return;
+  }
+
+  const { error } = await supabase.from('pedido_fotos').insert(
+    fotos.map((url, indice) => ({
+      pedido_id: pedidoId,
+      url,
+      orden: indice + 1,
+    })),
+  );
+
+  if (error) {
+    throw new Error(
+      mensajeError(error, 'No se pudieron guardar las fotos del pedido.'),
+    );
+  }
+}
+
 /** Crea un pedido para el vendedor indicado y lo deja al inicio de la lista. */
 export async function crearPedido(
   input: NuevoPedidoInput,
@@ -227,18 +277,25 @@ export async function crearPedido(
       articulo: input.articulo,
       fecha_entrega: input.fechaEntrega,
       estado: input.estado,
-      foto_domicilio_url: input.fotoDomicilio,
       creado_en: ahora,
       actualizado_en: ahora,
     })
-    .select(PEDIDO_SELECT)
+    .select('id')
     .single();
 
   if (error) {
     throw new Error(mensajeError(error, 'No se pudo crear el pedido.'));
   }
 
-  return mapearPedido(data as unknown as PedidoRow);
+  const id = (data as { id: string }).id;
+  await reemplazarFotos(id, input.fotos);
+
+  const pedido = await obtenerPedido(id);
+  if (!pedido) {
+    throw new Error('No se pudo leer el pedido recién creado.');
+  }
+
+  return pedido;
 }
 
 /** Actualiza los campos editables de un pedido existente. */
@@ -246,7 +303,7 @@ export async function actualizarPedido(
   id: string,
   input: NuevoPedidoInput,
 ): Promise<Pedido> {
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from('pedidos')
     .update({
       nombre: input.nombre,
@@ -260,18 +317,22 @@ export async function actualizarPedido(
       articulo: input.articulo,
       fecha_entrega: input.fechaEntrega,
       estado: input.estado,
-      foto_domicilio_url: input.fotoDomicilio,
       actualizado_en: new Date().toISOString(),
     })
-    .eq('id', id)
-    .select(PEDIDO_SELECT)
-    .single();
+    .eq('id', id);
 
   if (error) {
     throw new Error(mensajeError(error, 'No se pudo actualizar el pedido.'));
   }
 
-  return mapearPedido(data as unknown as PedidoRow);
+  await reemplazarFotos(id, input.fotos);
+
+  const pedido = await obtenerPedido(id);
+  if (!pedido) {
+    throw new Error('No se pudo leer el pedido actualizado.');
+  }
+
+  return pedido;
 }
 
 /** Cambia solo el estado de un pedido. */

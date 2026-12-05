@@ -90,3 +90,17 @@ export async function subirFotoDomicilio(uri: string): Promise<string> {
 
   return data.publicUrl;
 }
+
+/**
+ * Sube en orden las fotos locales y deja intactas las que ya son URLs remotas.
+ * Devuelve la lista final de URLs lista para persistir en el pedido.
+ */
+export async function subirFotosDomicilio(uris: string[]): Promise<string[]> {
+  const urls: string[] = [];
+
+  for (const uri of uris) {
+    urls.push(esUriLocal(uri) ? await subirFotoDomicilio(uri) : uri);
+  }
+
+  return urls;
+}

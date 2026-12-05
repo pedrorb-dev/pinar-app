@@ -2,7 +2,7 @@
 
 Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captura, seguimiento y control de pedidos levantados casa por casa (_cambaceo_). Centraliza la operación en una arquitectura **Offline-First**, reemplazando el registro informal por chats de WhatsApp y notas manuales mediante validación estricta de datos y sincronización automática en la nube.
 
-> **Estado actual:** las cuatro pantallas (Pedidos, DetallePedido, Historial y Dashboard) más Login y gestión de usuarios (tab Usuarios + detalle + alta) funcionan conectadas a **Supabase (Postgres + Auth)** con roles reales (`vendedor`/`admin`). Los usuarios pueden darse de baja lógicamente (reversible) y el login bloquea cuentas inactivas. La **foto de domicilio** (cámara/galería con `expo-image-picker` + Supabase Storage) y los **comentarios de seguimiento** (alta, edición y baja por su autor) ya están implementados. La sincronización **offline** (SQLite/NetInfo/desalojo) sigue pendiente (ver _Arquitectura objetivo_ y pendientes).
+> **Estado actual:** las cuatro pantallas (Pedidos, DetallePedido, Historial y Dashboard) más Login y gestión de usuarios (tab Usuarios + detalle + alta) funcionan conectadas a **Supabase (Postgres + Auth)** con roles reales (`vendedor`/`admin`). Los usuarios pueden darse de baja lógicamente (reversible) y el login bloquea cuentas inactivas. La **foto de domicilio** (cámara/galería con `expo-image-picker` + Supabase Storage, hasta 5 fotos por pedido) y los **comentarios de seguimiento** (alta, edición y baja por su autor) ya están implementados. La sincronización **offline** (SQLite/NetInfo/desalojo) sigue pendiente (ver _Arquitectura objetivo_ y pendientes).
 
 > **Alcance del sistema:** Enfocado exclusivamente en el levantamiento, edición y trazabilidad de pedidos (no incluye módulos de cobranza ni gestión de abonos).
 
@@ -16,7 +16,7 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captur
   - Inicia sesión con email y contraseña.
   - Visualiza únicamente sus propios pedidos activos e historial.
   - Registra nuevos pedidos y edita los existentes, actualiza su estado y publica comentarios de seguimiento.
-  - Captura o elige la **foto del domicilio** (cámara o galería); se previsualiza y se sube a Storage al guardar.
+  - Captura o elige hasta **5 fotos del domicilio** (cámara o galería); se previsualizan en una grilla y se suben a Storage al guardar.
   - Puede editar y borrar **solo sus propios** comentarios (con confirmación al borrar); los de otros vendedores los ve en solo lectura.
   - **Pendiente:** soporte completo sin conexión a internet (offline-first).
 - **Administrador:**
@@ -33,7 +33,7 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captur
 - **Navegación Fluida:** Stack Navigator combinado con JavaScript Bottom Tabs translúcidos (`BlurView`).
 - **Lista Optimizada (`FlatList`):** Renderizado eficiente con tarjetas `PedidosCard`, búsqueda en tiempo real con **debounce**, filtros _chip inline_ por fecha y botón flotante `+`.
 - **Pantalla Unificada (`DetallePedido`):** Un mismo formulario gestiona tanto la creación como la edición de pedidos, protegido con un modal de confirmación al intentar salir con cambios sin guardar (`usePreventRemove`).
-- **Foto y comentarios:** `FotoDomicilio` permite tomar una foto o elegirla de la galería, previsualizarla, tocarla para verla a pantalla completa y quitarla antes de guardar (en web solo se ofrece galería). Los comentarios se publican desde el detalle del pedido; cada autor puede editarlos en línea o borrarlos con confirmación, mientras el resto los ve en solo lectura.
+- **Fotos y comentarios:** `FotoDomicilio` permite agregar hasta 5 fotos (cámara o galería), verlas en una grilla, tocarlas para verlas a pantalla completa (con navegación entre fotos) y quitarlas antes de guardar (en web solo se ofrece galería). Los comentarios se publican desde el detalle del pedido; cada autor puede editarlos en línea o borrarlos con confirmación, mientras el resto los ve en solo lectura.
 
 ---
 
@@ -54,7 +54,7 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captur
 | `articulo`       | `string` |     Sí      | Descripción del artículo solicitado                                |
 | `fecha_entrega`  | `date`   |     Sí      | Formato `YYYY-MM-DD`                                               |
 | `estado`         | `enum`   |     Sí      | Por defecto `pendiente` al crear                                   |
-| `foto_domicilio` | `string` |   **No**    | Único campo opcional (fachada del domicilio)                       |
+| `fotos`          | `array`  |   **No**    | Hasta 5 fotos de la fachada del domicilio (`pedido_fotos`)         |
 | `comentarios`    | `array`  |   **No**    | `0` o muchos comentarios asociados al pedido                       |
 
 ### Ciclo de Vida y Retención
@@ -134,8 +134,9 @@ src/
 
 El backend está conectado a Supabase (Postgres + Auth). El esquema real aplicado está en `specs/02-supabase-backend.md` e incluye:
 
-- Tablas: `public.vendedores`, `public.pedidos`, `public.pedido_comentarios`.
+- Tablas: `public.vendedores`, `public.pedidos`, `public.pedido_fotos`, `public.pedido_comentarios`.
 - RLS por rol (`vendedor` ve lo propio, `admin` ve todo) y trigger `handle_new_user` para alta en `vendedores`.
+- RLS de `pedido_fotos`: el dueño del pedido o un admin leen, insertan y borran fotos.
 - RLS de `pedido_comentarios`: el dueño del pedido o un admin crean (`autor_id = auth.uid()`); solo el autor edita y borra lo propio.
 - Bucket público `fachadas-pedidos` en Supabase Storage (lectura pública; escritura autenticada).
 - Búsqueda insensible a acentos con `unaccent` + columna generada `_busqueda` + índice `pg_trgm`.
@@ -156,8 +157,8 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=<tu-anon-key>
 ### Storage
 
 - Bucket público `fachadas-pedidos` con lectura pública y escritura autenticada (policies RLS sobre `storage.objects`).
-- La foto se sube al guardar el pedido (no al capturarla) en la ruta `fachadas/<uid>/<timestamp>-<nombre>` y la URL pública se persiste en `pedidos.foto_domicilio_url`.
-- La foto anterior no se elimina al reemplazarla (limpieza de huérfanos pendiente).
+- Las fotos se suben al guardar el pedido (no al capturarlas) en la ruta `fachadas/<uid>/<timestamp>-<nombre>` y las URLs públicas se persisten en `pedidos.pedido_fotos` (hasta 5, ordenadas).
+- Al quitar una foto solo se elimina su fila en `pedido_fotos`; el archivo en Storage no se borra (limpieza de huérfanos pendiente).
 
 ---
 

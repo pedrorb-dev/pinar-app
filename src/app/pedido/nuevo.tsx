@@ -19,10 +19,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { crearPedido } from '@/data/pedidos-repository';
-import {
-  esUriLocal,
-  subirFotoDomicilio,
-} from '@/data/storage-repository';
+import { subirFotosDomicilio } from '@/data/storage-repository';
 import { usePedidoForm } from '@/hooks/use-pedido-form';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
@@ -82,11 +79,8 @@ export default function NuevoPedidoScreen() {
     setGuardando(true);
 
     try {
-      const foto = valor.fotoDomicilio;
-      const input =
-        foto && esUriLocal(foto)
-          ? { ...valor, fotoDomicilio: await subirFotoDomicilio(foto) }
-          : valor;
+      const fotos = await subirFotosDomicilio(valor.fotos);
+      const input = { ...valor, fotos };
 
       await crearPedido(input, vendedorPropio);
       setSaliendo(true);
@@ -147,10 +141,10 @@ export default function NuevoPedidoScreen() {
             errores={errores}
             onCambiar={cambiar}
           >
-            <Seccion titulo="Foto de domicilio">
+            <Seccion titulo="Fotos del domicilio">
               <FotoDomicilio
-                uri={valor.fotoDomicilio}
-                onCambiar={(uri) => cambiar('fotoDomicilio', uri)}
+                uris={valor.fotos}
+                onCambiar={(fotos) => cambiar('fotos', fotos)}
               />
             </Seccion>
           </PedidoForm>

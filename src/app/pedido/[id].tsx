@@ -25,10 +25,7 @@ import {
   actualizarPedido,
   crearComentario,
 } from "@/data/pedidos-repository";
-import {
-  esUriLocal,
-  subirFotoDomicilio,
-} from "@/data/storage-repository";
+import { subirFotosDomicilio } from "@/data/storage-repository";
 import { useAuth } from "@/hooks/use-auth";
 import { usePedido } from "@/hooks/use-pedido";
 import { usePedidoForm } from "@/hooks/use-pedido-form";
@@ -122,11 +119,8 @@ export default function DetallePedidoScreen() {
     setGuardando(true);
 
     try {
-      const foto = valor.fotoDomicilio;
-      const input =
-        foto && esUriLocal(foto)
-          ? { ...valor, fotoDomicilio: await subirFotoDomicilio(foto) }
-          : valor;
+      const fotos = await subirFotosDomicilio(valor.fotos);
+      const input = { ...valor, fotos };
 
       await actualizarPedido(pedido.id, input);
       disablePrevention();
@@ -262,10 +256,10 @@ export default function DetallePedidoScreen() {
             incluirEstado
             soloLectura={soloLectura}
           >
-            <Seccion titulo="Foto de domicilio">
+            <Seccion titulo="Fotos del domicilio">
               <FotoDomicilio
-                uri={valor.fotoDomicilio}
-                onCambiar={(uri) => cambiar("fotoDomicilio", uri)}
+                uris={valor.fotos}
+                onCambiar={(fotos) => cambiar("fotos", fotos)}
                 deshabilitado={soloLectura}
               />
             </Seccion>

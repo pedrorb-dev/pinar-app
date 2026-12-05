@@ -15,10 +15,13 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type FotoDomicilioProps = {
-  uri: string | null;
-  onCambiar: (uri: string | null) => void;
+  uris: string[];
+  onCambiar: (uris: string[]) => void;
   deshabilitado?: boolean;
 };
+
+/** Máximo de fotos del domicilio por pedido. */
+export const MAX_FOTOS_DOMICILIO = 5;
 
 const OPCIONES_FOTO: ImagePicker.ImagePickerOptions = {
   mediaTypes: ['images'],
@@ -30,25 +33,33 @@ const OPCIONES_FOTO: ImagePicker.ImagePickerOptions = {
 };
 
 /**
- * Captura o selecciona la foto del domicilio, la previsualiza y permite quitarla.
+ * Captura o selecciona varias fotos del domicilio (hasta `MAX_FOTOS_DOMICILIO`),
+ * las previsualiza en una grilla, permite quitarlas y verlas a pantalla completa.
  * En web solo se ofrece la galería porque el navegador no expone la cámara del
  * sistema mediante `launchCameraAsync` de forma fiable.
  */
 export function FotoDomicilio({
-  uri,
+  uris,
   onCambiar,
   deshabilitado = false,
 }: FotoDomicilioProps) {
   const theme = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [abriendo, setAbriendo] = useState(false);
-  const [viendo, setViendo] = useState(false);
+  const [viendo, setViendo] = useState<number | null>(null);
 
   const puedeTomarFoto = Platform.OS !== 'web';
   const bloqueado = deshabilitado || abriendo;
+  const alcanzoLimite = uris.length >= MAX_FOTOS_DOMICILIO;
+  const puedeAgregar = !deshabilitado && !alcanzoLimite;
+
+  const agregar = (uri: string | null | undefined) => {
+    if (!uri || uris.length >= MAX_FOTOS_DOMICILIO) return;
+    onCambiar([...uris, uri]);
+  };
 
   const tomarFoto = async () => {
-    if (bloqueado) return;
+    if (bloqueado || !puedeAgregar) return;
     setError(null);
 
     if (!puedeTomarFoto) {
@@ -70,17 +81,19 @@ export function FotoDomicilio({
       const resultado = await ImagePicker.launchCameraAsync(OPCIONES_FOTO);
 
       if (!resultado.canceled) {
-        onCambiar(resultado.assets[0]?.uri ?? null);
+        agregar(resultado.assets[0]?.uri);
       }
     } catch {
-      setError('No se pudo abrir la cámara. Intenta de nuevo o elige de la galería.');
+      setError(
+        'No se pudo abrir la cámara. Intenta de nuevo o elige de la galería.',
+      );
     } finally {
       setAbriendo(false);
     }
   };
 
   const elegirDeGaleria = async () => {
-    if (bloqueado) return;
+    if (bloqueado || !puedeAgregar) return;
     setError(null);
     setAbriendo(true);
     try {
@@ -88,7 +101,7 @@ export function FotoDomicilio({
         await ImagePicker.launchImageLibraryAsync(OPCIONES_FOTO);
 
       if (!resultado.canceled) {
-        onCambiar(resultado.assets[0]?.uri ?? null);
+        agregar(resultado.assets[0]?.uri);
       }
     } catch {
       setError('No se pudo abrir la galería. Intenta de nuevo.');
@@ -97,79 +110,31 @@ export function FotoDomicilio({
     }
   };
 
-  const quitar = () => {
+  const quitar = (indice: number) => {
     setError(null);
-    onCambiar(null);
+    onCambiar(uris.filter((_, posicion) => posicion !== indice));
   };
+
+  const cerrarVisor = () => setViendo(null);
+
+  const verAnterior = () => {
+    setViendo((actual) =>
+      actual === null ? null : (actual - 1 + uris.length) % uris.length,
+    );
+  };
+
+  const verSiguiente = () => {
+    setViendo((actual) =>
+      actual === null ? null : (actual + 1) % uris.length,
+    );
+  };
+
+  const fotoVisor = viendo !== null ? uris[viendo] : undefined;
+  const puedeNavegar = uris.length > 1;
 
   return (
     <View style={styles.contenedor}>
-      {uri ? (
-        <>
-          <Pressable
-            onPress={() => setViendo(true)}
-            accessibilityRole="imagebutton"
-            accessibilityLabel="Ver foto completa"
-          >
-            <Image
-              source={{ uri }}
-              accessibilityLabel="Foto del domicilio"
-              style={[styles.foto, { borderColor: theme.border }]}
-            />
-          </Pressable>
-          {deshabilitado ? null : (
-            <Pressable
-              onPress={quitar}
-              accessibilityRole="button"
-              accessibilityLabel="Quitar foto del domicilio"
-              style={({ pressed }) => [
-                styles.boton,
-                styles.botonQuitar,
-                {
-                  borderColor: theme.danger,
-                  opacity: pressed ? 0.7 : 1,
-                },
-              ]}
-            >
-              <ThemedText type="smallBold" style={{ color: theme.danger }}>
-                Quitar foto
-              </ThemedText>
-            </Pressable>
-          )}
-
-          <Modal
-            visible={viendo}
-            animationType="fade"
-            onRequestClose={() => setViendo(false)}
-          >
-            <Pressable
-              style={styles.visor}
-              onPress={() => setViendo(false)}
-              accessibilityLabel="Cerrar visor de foto"
-            >
-              <Image
-                source={{ uri }}
-                resizeMode="contain"
-                accessibilityLabel="Foto del domicilio a pantalla completa"
-                style={styles.visorFoto}
-              />
-              <Pressable
-                onPress={() => setViendo(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Cerrar"
-                style={({ pressed }) => [
-                  styles.visorCerrar,
-                  { opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <ThemedText type="smallBold" style={styles.visorCerrarTexto}>
-                  Cerrar
-                </ThemedText>
-              </Pressable>
-            </Pressable>
-          </Modal>
-        </>
-      ) : (
+      {uris.length === 0 ? (
         <View
           style={[
             styles.vacio,
@@ -189,12 +154,56 @@ export function FotoDomicilio({
             themeColor="textSecondary"
             style={styles.vacioTexto}
           >
-            Aún no hay foto del domicilio.
+            Aún no hay fotos del domicilio.
           </ThemedText>
+        </View>
+      ) : (
+        <View style={styles.grilla}>
+          {uris.map((uri, indice) => (
+            <View
+              key={`${uri}-${indice}`}
+              style={styles.miniaturaContenedor}
+            >
+              <Pressable
+                onPress={() => setViendo(indice)}
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Ver foto ${indice + 1} de ${uris.length}`}
+              >
+                <Image
+                  source={{ uri }}
+                  accessibilityLabel={`Foto ${indice + 1} del domicilio`}
+                  style={[styles.miniatura, { borderColor: theme.border }]}
+                />
+              </Pressable>
+              {deshabilitado ? null : (
+                <Pressable
+                  onPress={() => quitar(indice)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Quitar foto ${indice + 1}`}
+                  style={({ pressed }) => [
+                    styles.quitar,
+                    { opacity: pressed ? 0.6 : 1 },
+                  ]}
+                >
+                  <SymbolView
+                    name={{ ios: 'xmark', android: 'close', web: 'close' }}
+                    tintColor="#FFFFFF"
+                    size={16}
+                  />
+                </Pressable>
+              )}
+            </View>
+          ))}
         </View>
       )}
 
-      {deshabilitado ? null : (
+      {uris.length > 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {uris.length} de {MAX_FOTOS_DOMICILIO} fotos
+        </ThemedText>
+      ) : null}
+
+      {puedeAgregar ? (
         <View style={styles.botones}>
           {puedeTomarFoto ? (
             <Pressable
@@ -234,13 +243,105 @@ export function FotoDomicilio({
             <ThemedText type="smallBold">Elegir de galería</ThemedText>
           </Pressable>
         </View>
-      )}
+      ) : !deshabilitado && alcanzoLimite ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Llegaste al límite de {MAX_FOTOS_DOMICILIO} fotos. Quita una para
+          agregar otra.
+        </ThemedText>
+      ) : null}
 
       {error ? (
         <ThemedText type="small" style={{ color: theme.danger }}>
           {error}
         </ThemedText>
       ) : null}
+
+      <Modal
+        visible={fotoVisor != null}
+        animationType="fade"
+        onRequestClose={cerrarVisor}
+      >
+        <View style={styles.visor}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={cerrarVisor}
+            accessibilityLabel="Cerrar visor de foto"
+          />
+          {fotoVisor ? (
+            <Image
+              source={{ uri: fotoVisor }}
+              resizeMode="contain"
+              pointerEvents="none"
+              accessibilityLabel="Foto del domicilio a pantalla completa"
+              style={styles.visorFoto}
+            />
+          ) : null}
+
+          {puedeNavegar ? (
+            <>
+              <Pressable
+                onPress={verAnterior}
+                accessibilityRole="button"
+                accessibilityLabel="Foto anterior"
+                style={({ pressed }) => [
+                  styles.flecha,
+                  styles.flechaIzquierda,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <SymbolView
+                  name={{
+                    ios: 'chevron.left',
+                    android: 'chevron_left',
+                    web: 'chevron_left',
+                  }}
+                  tintColor="#FFFFFF"
+                  size={28}
+                />
+              </Pressable>
+              <Pressable
+                onPress={verSiguiente}
+                accessibilityRole="button"
+                accessibilityLabel="Foto siguiente"
+                style={({ pressed }) => [
+                  styles.flecha,
+                  styles.flechaDerecha,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <SymbolView
+                  name={{
+                    ios: 'chevron.right',
+                    android: 'chevron_right',
+                    web: 'chevron_right',
+                  }}
+                  tintColor="#FFFFFF"
+                  size={28}
+                />
+              </Pressable>
+            </>
+          ) : null}
+
+          <View style={styles.visorPie} pointerEvents="box-none">
+            <ThemedText type="small" style={styles.visorContador}>
+              {(viendo ?? 0) + 1} de {uris.length}
+            </ThemedText>
+            <Pressable
+              onPress={cerrarVisor}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar"
+              style={({ pressed }) => [
+                styles.visorCerrar,
+                { opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <ThemedText type="smallBold" style={styles.visorCerrarTexto}>
+                Cerrar
+              </ThemedText>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -249,11 +350,32 @@ const styles = StyleSheet.create({
   contenedor: {
     gap: Spacing.two,
   },
-  foto: {
+  grilla: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  miniaturaContenedor: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    maxWidth: '48%',
+  },
+  miniatura: {
     width: '100%',
-    height: 180,
+    height: 130,
     borderWidth: 1,
     borderRadius: 10,
+  },
+  quitar: {
+    position: 'absolute',
+    top: Spacing.one,
+    right: Spacing.one,
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
   },
   vacio: {
     alignItems: 'center',
@@ -281,9 +403,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 999,
   },
-  botonQuitar: {
-    alignSelf: 'flex-start',
-  },
   visor: {
     flex: 1,
     alignItems: 'center',
@@ -294,10 +413,35 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  visorCerrar: {
+  flecha: {
     position: 'absolute',
+    top: '50%',
+    marginTop: -24,
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+  },
+  flechaIzquierda: {
+    left: Spacing.two,
+  },
+  flechaDerecha: {
+    right: Spacing.two,
+  },
+  visorPie: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     bottom: Spacing.six,
-    alignSelf: 'center',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  visorContador: {
+    color: '#FFFFFF',
+  },
+  visorCerrar: {
     minWidth: 120,
     minHeight: 48,
     alignItems: 'center',

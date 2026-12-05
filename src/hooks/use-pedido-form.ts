@@ -22,7 +22,7 @@ export const PEDIDO_VACIO: NuevoPedidoInput = {
   articulo: "",
   fechaEntrega: diasDesdeHoy(1),
   estado: "pendiente",
-  fotoDomicilio: null,
+  fotos: [],
 };
 
 /**

@@ -84,7 +84,7 @@ function construirPedido(semilla: SemillaPedido): Pedido {
     articulo: semilla.articulo,
     fechaEntrega: diasDesdeHoy(semilla.diasEntrega),
     estado: semilla.estado,
-    fotoDomicilio: null,
+    fotos: [],
     comentarios: semilla.comentarios ?? [],
     creadoEn: iso(-semilla.creadoHaceDias, 9, 30),
     actualizadoEn: iso(-semilla.creadoHaceDias, 17, 0),

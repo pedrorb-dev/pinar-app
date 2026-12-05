@@ -25,6 +25,11 @@ export type ComentarioPedido = {
   creadoEn: string; // ISO 8601
 };
 
+export type FotoPedido = {
+  id: string;
+  url: string;
+};
+
 export type Pedido = {
   id: string;
   vendedorId: string;
@@ -40,13 +45,14 @@ export type Pedido = {
   articulo: string;
   fechaEntrega: string; // YYYY-MM-DD
   estado: EstadoPedido;
-  fotoDomicilio: string | null;
+  fotos: FotoPedido[];
   comentarios: ComentarioPedido[];
   creadoEn: string;
   actualizadoEn: string;
 };
 
 // Campos que el formulario produce; el resto lo pone el repositorio.
+// `fotos` en el input son URIs locales (aún sin subir) o URLs remotas.
 export type NuevoPedidoInput = Omit<
   Pedido,
   | 'id'
@@ -55,4 +61,7 @@ export type NuevoPedidoInput = Omit<
   | 'comentarios'
   | 'creadoEn'
   | 'actualizadoEn'
->;
+  | 'fotos'
+> & {
+  fotos: string[];
+};
