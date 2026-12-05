@@ -25,7 +25,6 @@ import {
   actualizarPedido,
   crearComentario,
 } from "@/data/pedidos-repository";
-import { subirFotosDomicilio } from "@/data/storage-repository";
 import { useAuth } from "@/hooks/use-auth";
 import { usePedido } from "@/hooks/use-pedido";
 import { usePedidoForm } from "@/hooks/use-pedido-form";
@@ -130,10 +129,7 @@ export default function DetallePedidoScreen() {
     setGuardando(true);
 
     try {
-      const fotos = await subirFotosDomicilio(valor.fotos);
-      const input = { ...valor, fotos };
-
-      await actualizarPedido(pedido.id, input);
+      await actualizarPedido(pedido.id, valor);
       disablePrevention();
       volverALista();
     } catch (causa) {

@@ -52,6 +52,22 @@ export function PedidoCard({
         </ThemedText>
       </View>
 
+      {pedido.pendienteSync ? (
+        <View
+          style={[
+            styles.badgeSync,
+            {
+              borderColor: theme.warning,
+              backgroundColor: `${theme.warning}1A`,
+            },
+          ]}
+        >
+          <ThemedText style={[styles.textoSync, { color: theme.warning }]}>
+            Pendiente de sincronizar
+          </ThemedText>
+        </View>
+      ) : null}
+
       {mostrarVendedor ? (
         <ThemedText type="small" themeColor="textSecondary">
           Vendedor: {pedido.vendedorNombre}
@@ -85,5 +101,17 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     marginLeft: "auto",
     textAlign: "right",
+  },
+  badgeSync: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderRadius: 999,
+  },
+  textoSync: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: 700,
   },
 });

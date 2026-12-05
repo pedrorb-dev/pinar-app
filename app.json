@@ -53,7 +53,8 @@
           "locationWhenInUsePermission": "Permite que Cambaceo Pedidos acceder a tu ubicación para capturar las coordenadas del domicilio del pedido y mostrar tu posición en el mapa."
         }
       ],
-      "@rnmapbox/maps"
+      "@rnmapbox/maps",
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

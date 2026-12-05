@@ -1,3 +1,19 @@
+import { randomUUID } from 'expo-crypto';
+
+import {
+  encolarComentario,
+  filtrarPedidos,
+  guardarPedidoLocal,
+  leerPedidoLocal,
+  leerPedidosLocales,
+  limpiarCacheHistorial,
+  obtenerEstadoSincronizacion,
+  quitarPedidoLocal,
+  reemplazarCacheActivos,
+} from '@/data/local-pedidos';
+import { subirFotosDomicilio } from '@/data/storage-repository';
+import { bdDisponible } from '@/lib/db';
+import { hayConexion } from '@/lib/red';
 import { supabase } from '@/lib/supabase';
 import type {
   ComentarioPedido,
@@ -7,6 +23,9 @@ import type {
   Vendedor,
 } from '@/types/pedido';
 import { diasDesdeHoy, hoy } from '@/utils/fecha';
+import { normalizar } from '@/utils/texto';
+
+export { normalizar } from '@/utils/texto';
 
 export type FiltroFechas = 'hoy' | 'semana' | 'todas';
 
@@ -39,16 +58,6 @@ export type DashboardStats = {
 
 const ESTADOS_ACTIVOS: readonly EstadoPedido[] = ['pendiente', 'atrasado'];
 const ESTADOS_HISTORIAL: readonly EstadoPedido[] = ['completo', 'cancelado'];
-
-const ACENTOS: Record<string, string> = {
-  á: 'a',
-  é: 'e',
-  í: 'i',
-  ó: 'o',
-  ú: 'u',
-  ü: 'u',
-  ñ: 'n',
-};
 
 const PEDIDO_SELECT = `
   *,
@@ -99,13 +108,6 @@ type PedidoRow = {
   vendedor: { nombre: string } | { nombre: string }[] | null;
   comentarios: ComentarioRow[] | null;
 };
-
-export function normalizar(texto: string): string {
-  return texto
-    .toLowerCase()
-    .replace(/[áéíóúüñ]/g, (letra) => ACENTOS[letra] ?? letra)
-    .trim();
-}
 
 function nombreRelacion(
   relacion: { nombre: string } | { nombre: string }[] | null | undefined,
@@ -172,8 +174,34 @@ function porEstadoVacio(): Record<EstadoPedido, number> {
   };
 }
 
+function esActivo(estado: EstadoPedido): boolean {
+  return estado === 'pendiente' || estado === 'atrasado';
+}
+
+/**
+ * `true` cuando conviene operar contra SQLite: hay caché local disponible y
+ * NetInfo reporta que no hay conexión. En web la capa local no existe y se
+ * mantiene el comportamiento remoto.
+ */
+async function debeUsarLocal(): Promise<boolean> {
+  return bdDisponible() && !(await hayConexion());
+}
+
+/** Guarda la versión remota en la caché solo si sigue siendo un pedido activo. */
+async function cachearPedidoRemoto(pedido: Pedido): Promise<void> {
+  if (!bdDisponible()) {
+    return;
+  }
+
+  if (esActivo(pedido.estado)) {
+    await guardarPedidoLocal(pedido, 'sincronizado');
+  } else {
+    await quitarPedidoLocal(pedido.id);
+  }
+}
+
 /** Lista pedidos aplicando búsqueda, fecha, vendedor y ciclo de vida. */
-export async function listarPedidos(
+async function listarPedidosRemotos(
   filtros: FiltrosPedidos = {},
 ): Promise<Pedido[]> {
   let query = supabase.from('pedidos').select(PEDIDO_SELECT);
@@ -207,8 +235,61 @@ export async function listarPedidos(
   return ((data ?? []) as unknown as PedidoRow[]).map(mapearPedido);
 }
 
+/**
+ * Lista local-first: sin red lee de SQLite; con red consulta Supabase y
+ * refresca la caché de activos sin pisar los pendientes locales.
+ */
+export async function listarPedidos(
+  filtros: FiltrosPedidos = {},
+): Promise<Pedido[]> {
+  if (await debeUsarLocal()) {
+    return leerPedidosLocales(filtros);
+  }
+
+  try {
+    if (filtros.historial) {
+      const pedidos = await listarPedidosRemotos(filtros);
+      await limpiarCacheHistorial();
+      return pedidos;
+    }
+
+    // Activos: se trae el alcance completo (vendedor o todos para admin) para
+    // refrescar la caché y luego se filtra en local, incluyendo pendientes.
+    const activos = await listarPedidosRemotos({
+      vendedorId: filtros.vendedorId,
+      historial: false,
+    });
+    await reemplazarCacheActivos(activos, filtros.vendedorId);
+
+    // Con red se devuelven los remotos (traen el nombre del vendedor y los ids
+    // de fotos) y se añaden los pendientes locales que aún no están en
+    // Supabase, para conservar la insignia y los creados sin conexión.
+    const porId = new Map(activos.map((pedido) => [pedido.id, pedido]));
+
+    if (bdDisponible()) {
+      const locales = await leerPedidosLocales(filtros);
+      for (const local of locales) {
+        if (local.pendienteSync) {
+          porId.set(local.id, local);
+        }
+      }
+    }
+
+    return filtrarPedidos([...porId.values()], filtros);
+  } catch (causa) {
+    if (bdDisponible()) {
+      const locales = await leerPedidosLocales(filtros);
+      if (locales.length > 0) {
+        return locales;
+      }
+    }
+
+    throw causa;
+  }
+}
+
 /** Devuelve el pedido indicado o `null` si no existe. */
-export async function obtenerPedido(id: string): Promise<Pedido | null> {
+async function obtenerPedidoRemoto(id: string): Promise<Pedido | null> {
   const { data, error } = await supabase
     .from('pedidos')
     .select(PEDIDO_SELECT)
@@ -222,8 +303,46 @@ export async function obtenerPedido(id: string): Promise<Pedido | null> {
   return data ? mapearPedido(data as unknown as PedidoRow) : null;
 }
 
+/**
+ * Local-first: sin red devuelve la copia en caché; con red lee Supabase y la
+ * refresca, salvo que haya cambios locales pendientes de subir.
+ */
+export async function obtenerPedido(id: string): Promise<Pedido | null> {
+  if (await debeUsarLocal()) {
+    return leerPedidoLocal(id);
+  }
+
+  try {
+    const remoto = await obtenerPedidoRemoto(id);
+
+    if (remoto) {
+      const estadoSync = await obtenerEstadoSincronizacion(id);
+
+      if (estadoSync && estadoSync !== 'sincronizado') {
+        const local = await leerPedidoLocal(id);
+        if (local) {
+          return local;
+        }
+      }
+
+      await cachearPedidoRemoto(remoto);
+      return remoto;
+    }
+
+    const local = await leerPedidoLocal(id);
+    return local ?? null;
+  } catch (causa) {
+    const local = await leerPedidoLocal(id);
+    if (local) {
+      return local;
+    }
+
+    throw causa;
+  }
+}
+
 /** Reemplaza por completo las fotos de un pedido manteniendo el orden. */
-async function reemplazarFotos(
+export async function reemplazarFotos(
   pedidoId: string,
   fotos: string[],
 ): Promise<void> {
@@ -260,8 +379,8 @@ async function reemplazarFotos(
   }
 }
 
-/** Crea un pedido para el vendedor indicado y lo deja al inicio de la lista. */
-export async function crearPedido(
+/** Crea el pedido en Supabase subiendo antes sus fotos locales. */
+async function crearPedidoRemoto(
   input: NuevoPedidoInput,
   vendedor: Vendedor,
 ): Promise<Pedido> {
@@ -294,9 +413,10 @@ export async function crearPedido(
   }
 
   const id = (data as { id: string }).id;
-  await reemplazarFotos(id, input.fotos);
+  const fotos = await subirFotosDomicilio(input.fotos);
+  await reemplazarFotos(id, fotos);
 
-  const pedido = await obtenerPedido(id);
+  const pedido = await obtenerPedidoRemoto(id);
   if (!pedido) {
     throw new Error('No se pudo leer el pedido recién creado.');
   }
@@ -304,8 +424,59 @@ export async function crearPedido(
   return pedido;
 }
 
-/** Actualiza los campos editables de un pedido existente. */
-export async function actualizarPedido(
+/** Crea el pedido en SQLite con un id local y lo deja pendiente de subir. */
+async function crearPedidoLocal(
+  input: NuevoPedidoInput,
+  vendedor: Vendedor,
+): Promise<Pedido> {
+  const ahora = new Date().toISOString();
+
+  const pedido: Pedido = {
+    id: randomUUID(),
+    vendedorId: vendedor.id,
+    vendedorNombre: vendedor.nombre,
+    nombre: input.nombre,
+    apellidos: input.apellidos,
+    telefono: input.telefono,
+    calle: input.calle,
+    colonia: input.colonia,
+    numeroCasa: input.numeroCasa,
+    lat: input.lat,
+    lng: input.lng,
+    observaciones: input.observaciones,
+    tipoPago: input.tipoPago,
+    articulo: input.articulo,
+    fechaEntrega: input.fechaEntrega,
+    estado: input.estado,
+    fotos: input.fotos.map((url) => ({ id: '', url })),
+    comentarios: [],
+    creadoEn: ahora,
+    actualizadoEn: ahora,
+    pendienteSync: true,
+  };
+
+  await guardarPedidoLocal(pedido, 'pendiente');
+
+  return pedido;
+}
+
+/** Crea un pedido para el vendedor indicado y lo deja al inicio de la lista. */
+export async function crearPedido(
+  input: NuevoPedidoInput,
+  vendedor: Vendedor,
+): Promise<Pedido> {
+  if (await debeUsarLocal()) {
+    return crearPedidoLocal(input, vendedor);
+  }
+
+  const pedido = await crearPedidoRemoto(input, vendedor);
+  await cachearPedidoRemoto(pedido);
+
+  return pedido;
+}
+
+/** Actualiza los campos editables del pedido en Supabase (subiendo fotos). */
+async function actualizarPedidoRemoto(
   id: string,
   input: NuevoPedidoInput,
 ): Promise<Pedido> {
@@ -333,9 +504,10 @@ export async function actualizarPedido(
     throw new Error(mensajeError(error, 'No se pudo actualizar el pedido.'));
   }
 
-  await reemplazarFotos(id, input.fotos);
+  const fotos = await subirFotosDomicilio(input.fotos);
+  await reemplazarFotos(id, fotos);
 
-  const pedido = await obtenerPedido(id);
+  const pedido = await obtenerPedidoRemoto(id);
   if (!pedido) {
     throw new Error('No se pudo leer el pedido actualizado.');
   }
@@ -343,8 +515,70 @@ export async function actualizarPedido(
   return pedido;
 }
 
-/** Cambia solo el estado de un pedido. */
-export async function cambiarEstado(
+/** Aplica la edición sobre la copia local y la marca según su estado previo. */
+async function actualizarPedidoLocal(
+  id: string,
+  input: NuevoPedidoInput,
+): Promise<Pedido> {
+  const existente = await leerPedidoLocal(id);
+
+  if (!existente) {
+    throw new Error(
+      'El pedido no está disponible sin conexión. Vuelve a abrirlo cuando recuperes internet.',
+    );
+  }
+
+  const estadoSync = await obtenerEstadoSincronizacion(id);
+
+  const pedido: Pedido = {
+    ...existente,
+    nombre: input.nombre,
+    apellidos: input.apellidos,
+    telefono: input.telefono,
+    calle: input.calle,
+    colonia: input.colonia,
+    numeroCasa: input.numeroCasa,
+    lat: input.lat,
+    lng: input.lng,
+    observaciones: input.observaciones,
+    tipoPago: input.tipoPago,
+    articulo: input.articulo,
+    fechaEntrega: input.fechaEntrega,
+    estado: input.estado,
+    fotos: input.fotos.map((url) => ({ id: '', url })),
+    actualizadoEn: new Date().toISOString(),
+    pendienteSync: true,
+  };
+
+  await guardarPedidoLocal(
+    pedido,
+    estadoSync === 'pendiente' ? 'pendiente' : 'modificado',
+  );
+
+  return pedido;
+}
+
+/** Actualiza los campos editables de un pedido existente. */
+export async function actualizarPedido(
+  id: string,
+  input: NuevoPedidoInput,
+): Promise<Pedido> {
+  // Un pedido pendiente todavía no existe en Supabase: se edita en local hasta
+  // que el sincronizador lo inserte (aunque en ese momento ya haya red).
+  const estadoSync = await obtenerEstadoSincronizacion(id);
+
+  if (estadoSync === 'pendiente' || (await debeUsarLocal())) {
+    return actualizarPedidoLocal(id, input);
+  }
+
+  const pedido = await actualizarPedidoRemoto(id, input);
+  await cachearPedidoRemoto(pedido);
+
+  return pedido;
+}
+
+/** Cambia solo el estado de un pedido en Supabase. */
+async function cambiarEstadoRemoto(
   id: string,
   estado: EstadoPedido,
 ): Promise<Pedido> {
@@ -365,6 +599,54 @@ export async function cambiarEstado(
   return mapearPedido(data as unknown as PedidoRow);
 }
 
+/** Cambia el estado en la copia local y la marca según su estado previo. */
+async function cambiarEstadoLocal(
+  id: string,
+  estado: EstadoPedido,
+): Promise<Pedido> {
+  const existente = await leerPedidoLocal(id);
+
+  if (!existente) {
+    throw new Error(
+      'El pedido no está disponible sin conexión. Vuelve a abrirlo cuando recuperes internet.',
+    );
+  }
+
+  const estadoSync = await obtenerEstadoSincronizacion(id);
+
+  const pedido: Pedido = {
+    ...existente,
+    estado,
+    actualizadoEn: new Date().toISOString(),
+    pendienteSync: true,
+  };
+
+  await guardarPedidoLocal(
+    pedido,
+    estadoSync === 'pendiente' ? 'pendiente' : 'modificado',
+  );
+
+  return pedido;
+}
+
+/** Cambia solo el estado de un pedido. */
+export async function cambiarEstado(
+  id: string,
+  estado: EstadoPedido,
+): Promise<Pedido> {
+  // Igual que en la edición: un pedido pendiente aún no está en Supabase.
+  const estadoSync = await obtenerEstadoSincronizacion(id);
+
+  if (estadoSync === 'pendiente' || (await debeUsarLocal())) {
+    return cambiarEstadoLocal(id, estado);
+  }
+
+  const pedido = await cambiarEstadoRemoto(id, estado);
+  await cachearPedidoRemoto(pedido);
+
+  return pedido;
+}
+
 async function obtenerUsuarioId(): Promise<string> {
   const { data, error } = await supabase.auth.getUser();
 
@@ -377,8 +659,8 @@ async function obtenerUsuarioId(): Promise<string> {
   return data.user.id;
 }
 
-/** Publica un comentario del usuario autenticado en el pedido indicado. */
-export async function crearComentario(
+/** Publica un comentario en Supabase como el usuario autenticado. */
+async function crearComentarioRemoto(
   pedidoId: string,
   texto: string,
 ): Promise<void> {
@@ -392,6 +674,53 @@ export async function crearComentario(
   if (error) {
     throw new Error(mensajeError(error, 'No se pudo publicar el comentario.'));
   }
+}
+
+/**
+ * Obtiene el autor desde la sesión guardada localmente. A diferencia de
+ * `getUser()`, `getSession()` no requiere red, así que funciona offline.
+ */
+async function obtenerAutorLocal(): Promise<{ id: string; nombre: string }> {
+  const { data, error } = await supabase.auth.getSession();
+  const user = data.session?.user;
+
+  if (error || !user) {
+    throw new Error(
+      'Tu sesión expiró. Vuelve a iniciar sesión para comentar.',
+    );
+  }
+
+  const nombre =
+    typeof user.user_metadata?.nombre === 'string'
+      ? user.user_metadata.nombre
+      : '';
+
+  return { id: user.id, nombre };
+}
+
+/** Publica un comentario del usuario autenticado en el pedido indicado. */
+export async function crearComentario(
+  pedidoId: string,
+  texto: string,
+): Promise<void> {
+  const estadoSync = await obtenerEstadoSincronizacion(pedidoId);
+  // Un pedido creado offline todavía no existe en Supabase: su comentario
+  // debe esperar en la cola aunque en ese momento haya conexión.
+  const debeEncolar =
+    estadoSync === 'pendiente' || (await debeUsarLocal());
+
+  if (debeEncolar) {
+    const autor = await obtenerAutorLocal();
+    await encolarComentario({
+      pedidoId,
+      autorId: autor.id,
+      autor: autor.nombre,
+      texto,
+    });
+    return;
+  }
+
+  await crearComentarioRemoto(pedidoId, texto);
 }
 
 /** Actualiza el texto de un comentario propio. */
