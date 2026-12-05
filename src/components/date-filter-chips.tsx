@@ -1,14 +1,14 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from "react-native";
 
-import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
-import type { FiltroFechas } from '@/data/pedidos-repository';
-import { useTheme } from '@/hooks/use-theme';
+import { ThemedText } from "@/components/themed-text";
+import { Spacing } from "@/constants/theme";
+import type { FiltroFechas } from "@/data/pedidos-repository";
+import { useTheme } from "@/hooks/use-theme";
 
 const OPCIONES: { valor: FiltroFechas; etiqueta: string }[] = [
-  { valor: 'hoy', etiqueta: 'Hoy' },
-  { valor: 'semana', etiqueta: '7 días' },
-  { valor: 'todas', etiqueta: 'Todas' },
+  { valor: "todas", etiqueta: "Todas" },
+  { valor: "hoy", etiqueta: "Hoy" },
+  { valor: "semana", etiqueta: "7 días" },
 ];
 
 type DateFilterChipsProps = {
@@ -33,13 +33,17 @@ export function DateFilterChips({ valor, onChange }: DateFilterChipsProps) {
             style={[
               styles.chip,
               {
-                backgroundColor: activa ? theme.primary : theme.backgroundElement,
+                backgroundColor: activa
+                  ? theme.primary
+                  : theme.backgroundElement,
                 borderColor: activa ? theme.primary : theme.border,
               },
-            ]}>
+            ]}
+          >
             <ThemedText
               type="smallBold"
-              style={{ color: activa ? theme.primaryContrast : theme.text }}>
+              style={{ color: activa ? theme.primaryContrast : theme.text }}
+            >
               {opcion.etiqueta}
             </ThemedText>
           </Pressable>
@@ -51,7 +55,7 @@ export function DateFilterChips({ valor, onChange }: DateFilterChipsProps) {
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: Spacing.two,
   },
   chip: {

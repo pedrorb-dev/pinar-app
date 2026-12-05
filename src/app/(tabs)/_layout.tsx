@@ -1,4 +1,4 @@
-import { router, Tabs } from "expo-router";
+import { Tabs } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 
@@ -14,18 +14,6 @@ export default function TabsLayout() {
 
   const headerRight = () => (
     <View style={styles.headerActions}>
-      {rol === "admin" ? (
-        <Pressable
-          onPress={() => router.push("/admin/usuarios")}
-          accessibilityRole="button"
-          accessibilityLabel="Administrar usuarios"
-          style={({ pressed }) => [styles.headerBtn, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          <ThemedText type="smallBold" style={{ color: colors.primary }}>
-            Usuarios
-          </ThemedText>
-        </Pressable>
-      ) : null}
       <Pressable
         onPress={() => void cerrarSesion()}
         accessibilityRole="button"
@@ -103,6 +91,24 @@ export default function TabsLayout() {
                 ios: "clock.arrow.circlepath",
                 android: "history",
                 web: "history",
+              }}
+              tintColor={color}
+              size={size}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="usuarios"
+        options={{
+          title: "Usuarios",
+          href: rol === "admin" ? "/usuarios" : null,
+          tabBarIcon: ({ color, size }) => (
+            <SymbolView
+              name={{
+                ios: "person.2",
+                android: "group",
+                web: "group",
               }}
               tintColor={color}
               size={size}

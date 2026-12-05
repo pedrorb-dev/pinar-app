@@ -22,9 +22,9 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { Spacing } from "@/constants/theme";
 import { actualizarPedido } from "@/data/pedidos-repository";
+import { useAuth } from "@/hooks/use-auth";
 import { usePedido } from "@/hooks/use-pedido";
 import { usePedidoForm } from "@/hooks/use-pedido-form";
-import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { mismosDatos, pedidoAInput } from "@/utils/pedido-input";
 
@@ -195,22 +195,6 @@ export default function DetallePedidoScreen() {
               Vendedor: {pedido.vendedorNombre}
             </ThemedText>
           </View>
-
-          {esAdmin ? (
-            <View style={[styles.banner, { borderColor: theme.border }]}>
-              <ThemedText type="small" themeColor="textSecondary">
-                Vista de administrador: puedes editar este pedido de{" "}
-                {pedido.vendedorNombre}.
-              </ThemedText>
-            </View>
-          ) : esDeOtroVendedor ? (
-            <View style={[styles.banner, { borderColor: theme.warning }]}>
-              <ThemedText type="small" style={{ color: theme.warning }}>
-                Este pedido es de {pedido.vendedorNombre}. Solo su vendedor
-                puede guardar cambios.
-              </ThemedText>
-            </View>
-          ) : null}
 
           {errorValidacion ? (
             <View style={[styles.banner, { borderColor: theme.danger }]}>

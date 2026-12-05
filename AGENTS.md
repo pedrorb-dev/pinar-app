@@ -13,17 +13,18 @@ Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 ## Product direction
 
 - `README.md` describes the target product: **"Cambaceo Pedidos"**, an offline-first field order-capture app (roles, Supabase sync, SQLite, dashboard, etc.).
-- The current app implements the four product screens backed by **Supabase (Postgres + Auth)** per `specs/01-screens-estructura-mock.md` and `specs/02-supabase-backend.md`: Pedidos, DetallePedido, Historial, Dashboard, Login and Admin/Usuarios.
+- The current app implements the four product screens backed by **Supabase (Postgres + Auth)** per `specs/01-screens-estructura-mock.md` and `specs/02-supabase-backend.md`: Pedidos, DetallePedido, Historial, Dashboard, Login and Admin/Usuarios. `specs/03-gestion-usuarios-baja.md` adds the admin Usuarios tab with detalle y baja lógica (reactivable).
 - Treat `README.md` as product/domain requirements. Do not assume README-described features, dependencies, or Clean Architecture folders exist unless you verify them in code (offline SQLite/NetInfo, fotos/Storage, and Clean Architecture layers are still pending).
 - When implementing README features, update this file and keep docs/code aligned.
 
 ## Backend, auth & data
 
 - **Supabase** (project configured via env): `src/lib/supabase.ts` creates the client with `@react-native-async-storage/async-storage` session storage and `react-native-url-polyfill`. Requires `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env` (gitignored); never put `sb_secret_*` in `EXPO_PUBLIC_*`.
-- **Auth real**: `src/hooks/use-auth.tsx` provides `AuthProvider/useAuth` (`sesion`, `perfil`, `rol`, `usuarioActual`, `cargando`, `iniciarSesion`, `cerrarSesion`). `src/app/login.tsx` handles email/password login. `src/app/_layout.tsx` guards routes by session; unauthenticated users see `/login`.
-- **Roles reales**: `vendedor` / `admin` come from `public.vendedores`. `usuarioActual` is the vendedor id for vendors and `null` for admin (keeps existing list filtering). The admin **can also create pedidos**: they are saved under the admin's own `vendedores` row (`vendedor_id = auth.uid()`), so the FAB/new-pedido flow is available to both roles. The Dashboard tab is hidden for vendors; admin-only “Usuarios” is linked from the tabs header.
-- **Repositorios Supabase**: `src/data/pedidos-repository.ts` is the async data boundary (`listarPedidos`, `obtenerPedido`, `crearPedido`, `actualizarPedido`, `cambiarEstado`, `obtenerEstadisticas`) against Postgres/RPC, keeping the same signatures and snake_case↔camelCase mapping. `src/data/vendedores-repository.ts` lists vendors and creates users via `supabase.auth.signUp` with `options.data={nombre,rol}` (trigger `handle_new_user` creates `public.vendedores`; email confirmation should stay enabled to avoid replacing the admin session).
-- **Admin users**: `src/app/admin/usuarios.tsx` lists vendors and provides alta (nombre, email, contraseña, rol), guarded for admin UI.
+- **Auth real**: `src/hooks/use-auth.tsx` provides `AuthProvider/useAuth` (`sesion`, `perfil`, `rol`, `usuarioActual`, `cargando`, `iniciarSesion`, `cerrarSesion`). `src/app/login.tsx` handles email/password login. `src/app/_layout.tsx` guards routes by session; unauthenticated users see `/login`. `PerfilUsuario` includes `activo`; login and session reload block inactive users (`activo = false`) with `signOut()` and the message "Tu cuenta fue dada de baja. Contacta al administrador."
+- **Roles reales**: `vendedor` / `admin` come from `public.vendedores`. `usuarioActual` is the vendedor id for vendors and `null` for admin (keeps existing list filtering). The admin **can also create pedidos**: they are saved under the admin's own `vendedores` row (`vendedor_id = auth.uid()`), so the FAB/new-pedido flow is available to both roles. The Dashboard and Usuarios tabs are hidden for vendors (`href: null`).
+- **Repositorios Supabase**: `src/data/pedidos-repository.ts` is the async data boundary (`listarPedidos`, `obtenerPedido`, `crearPedido`, `actualizarPedido`, `cambiarEstado`, `obtenerEstadisticas`) against Postgres/RPC, keeping the same signatures and snake_case↔camelCase mapping. `src/data/vendedores-repository.ts` handles users (`listarVendedores`, `obtenerVendedor`, `crearVendedor`, `darDeBajaVendedor`, `reactivarVendedor`); `VendedorListado` includes `email`, `activo`, `creadoEn`, `bajaEn`. Alta uses `supabase.auth.signUp` with `options.data={nombre,rol}` (trigger `handle_new_user` inserts `id,nombre,rol,email` into `public.vendedores`; email confirmation should stay enabled to avoid replacing the admin session). Baja/reactivación use RPCs `dar_de_baja_vendedor` / `reactivar_vendedor` (`security definer`, admin-only; self-deactivation blocked).
+- **Modelo `vendedores` (gestión de usuarios)**: `public.vendedores` includes `email`, `activo` (default `true`) and `baja_en`. `vendedores_select` RLS is limited to `id = auth.uid() or es_admin()` (so vendor emails are not exposed to other vendors).
+- **Admin users (UI)**: tab `Usuarios` (`src/app/(tabs)/usuarios.tsx`, admin-only) lists users with search (nombre/email, client-side, normalized) and Activo/Baja badge. Alta en `src/app/admin/usuario/nuevo.tsx`. Detalle en `src/app/admin/usuario/[id].tsx` con baja lógica (confirmación) y reactivación; el admin no puede darse de baja a sí mismo (UI + RPC).
 - **Mocks**: `src/mocks/pedidos.ts` is seed/reference only; it must not be imported at runtime. Offline SQLite/NetInfo desalojo and fotos/Storage remain pending.
 
 ## Expo has changed — do not trust your training data
@@ -58,8 +59,8 @@ src/
 ├── app/            # Expo Router routes (file-based). Every file is a screen; _layout.tsx defines navigators.
 │   ├── _layout.tsx         # Root Stack + AuthProvider + session guards + theme
 │   ├── login.tsx           # Email/password login
-│   ├── admin/usuarios.tsx  # Admin-only user listing and alta
-│   ├── (tabs)/             # JS Tabs: index (Pedidos), historial, dashboard
+│   ├── admin/usuario/      # Admin-only user alta (nuevo.tsx) y detalle/baja/reactivación ([id].tsx)
+│   ├── (tabs)/             # JS Tabs: index (Pedidos), historial, dashboard, usuarios
 │   └── pedido/             # nuevo.tsx (create) and [id].tsx (detail/edit)
 ├── components/     # Reusable UI (cards, form controls, empty/error states, modals)
 ├── constants/      # App constants (theme tokens in theme.ts)
@@ -81,8 +82,8 @@ scripts/            # Project scripts (reset-project.js)
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/`.
-- Root layout: `src/app/_layout.tsx` wraps the app in `AuthProvider` and guards routes by session. Unauthenticated users are routed to `login`; authenticated users get a `Stack` with `(tabs)` (`headerShown: false`), `pedido/nuevo`, `pedido/[id]`, and `admin/usuarios`.
-- Tabs are **JavaScript tabs** (`Tabs` from `expo-router`) in `src/app/(tabs)/_layout.tsx`; the Dashboard tab is hidden with `href: null` when the role is `vendedor`. The tabs header shows logout and, for admins, a link to “Usuarios”.
+- Root layout: `src/app/_layout.tsx` wraps the app in `AuthProvider` and guards routes by session. Unauthenticated users are routed to `login`; authenticated users get a `Stack` with `(tabs)` (`headerShown: false`), `pedido/nuevo`, `pedido/[id]`, `admin/usuario/nuevo`, and `admin/usuario/[id]`.
+- Tabs are **JavaScript tabs** (`Tabs` from `expo-router`) in `src/app/(tabs)/_layout.tsx`: `dashboard`, `index` (Pedidos), `historial`, `usuarios`. Dashboard and Usuarios are hidden with `href: null` when the role is `vendedor`. The tabs header shows only “Salir”.
 - Import `Link`, `router`, `useLocalSearchParams` from `expo-router` when needed.
 - `app.json` enables `experiments.typedRoutes` — prefer typed routes.
 - Docs: https://docs.expo.dev/router/introduction.md

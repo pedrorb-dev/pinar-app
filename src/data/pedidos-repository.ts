@@ -89,7 +89,7 @@ type PedidoRow = {
   comentarios: ComentarioRow[] | null;
 };
 
-function normalizar(texto: string): string {
+export function normalizar(texto: string): string {
   return texto
     .toLowerCase()
     .replace(/[áéíóúüñ]/g, (letra) => ACENTOS[letra] ?? letra)

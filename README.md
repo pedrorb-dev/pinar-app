@@ -2,7 +2,7 @@
 
 Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captura, seguimiento y control de pedidos levantados casa por casa (_cambaceo_). Centraliza la operación en una arquitectura **Offline-First**, reemplazando el registro informal por chats de WhatsApp y notas manuales mediante validación estricta de datos y sincronización automática en la nube.
 
-> **Estado actual:** las cuatro pantallas (Pedidos, DetallePedido, Historial y Dashboard) más Login y Admin/Usuarios funcionan conectadas a **Supabase (Postgres + Auth)** con roles reales (`vendedor`/`admin`). La sincronización **offline** (SQLite/NetInfo/desalojo) y las **fotos** (cámara/Storage) siguen pendientes (ver _Arquitectura objetivo_ y pendientes).
+> **Estado actual:** las cuatro pantallas (Pedidos, DetallePedido, Historial y Dashboard) más Login y gestión de usuarios (tab Usuarios + detalle + alta) funcionan conectadas a **Supabase (Postgres + Auth)** con roles reales (`vendedor`/`admin`). Los usuarios pueden darse de baja lógicamente (reversible) y el login bloquea cuentas inactivas. La sincronización **offline** (SQLite/NetInfo/desalojo) y las **fotos** (cámara/Storage) siguen pendientes (ver _Arquitectura objetivo_ y pendientes).
 
 > **Alcance del sistema:** Enfocado exclusivamente en el levantamiento, edición y trazabilidad de pedidos (no incluye módulos de cobranza ni gestión de abonos).
 
@@ -21,7 +21,7 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captur
   - Acceso global a los pedidos de todos los vendedores.
   - Puede levantar pedidos a su nombre (quedan asignados a su propia fila de `vendedores`).
   - **Mini Dashboard** con métricas (total, por estado y por vendedor).
-  - **Gestión de usuarios:** lista vendedores y da de alta usuarios (email, contraseña, nombre, rol).
+  - **Gestión de usuarios:** tab propia con listado (búsqueda por nombre/email, badge Activo/Baja), alta en pantalla aparte y detalle con baja lógica reversible/reactivación. Los usuarios dados de baja no pueden iniciar sesión.
   - **Pendiente:** actualización rápida agitando el dispositivo (**Acelerómetro**).
 
 ### Experiencia de Usuario (UI/UX)

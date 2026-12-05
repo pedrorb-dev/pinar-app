@@ -32,7 +32,8 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="pedido/nuevo" options={{ title: 'Nuevo pedido' }} />
         <Stack.Screen name="pedido/[id]" options={{ title: 'Pedido' }} />
-        <Stack.Screen name="admin/usuarios" options={{ title: 'Usuarios' }} />
+        <Stack.Screen name="admin/usuario/nuevo" options={{ title: 'Nuevo usuario' }} />
+        <Stack.Screen name="admin/usuario/[id]" options={{ title: 'Usuario' }} />
       </Stack.Protected>
     </Stack>
   );

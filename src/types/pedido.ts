@@ -14,6 +14,7 @@ export type PerfilUsuario = {
   id: string; // = auth.users.id (UUID)
   nombre: string;
   rol: RolUsuario;
+  activo: boolean;
 };
 
 export type ComentarioPedido = {

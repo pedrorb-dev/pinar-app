@@ -24,10 +24,13 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const MENSAJE_CUENTA_INACTIVA =
+  'Tu cuenta fue dada de baja. Contacta al administrador.';
+
 async function cargarPerfil(userId: string): Promise<PerfilUsuario | null> {
   const { data, error } = await supabase
     .from('vendedores')
-    .select('id, nombre, rol')
+    .select('id, nombre, rol, activo')
     .eq('id', userId)
     .maybeSingle();
 
@@ -39,6 +42,7 @@ async function cargarPerfil(userId: string): Promise<PerfilUsuario | null> {
     id: data.id,
     nombre: data.nombre,
     rol: data.rol as RolUsuario,
+    activo: data.activo as boolean,
   };
 }
 
@@ -59,7 +63,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (sesionActual?.user) {
         const perfilActual = await cargarPerfil(sesionActual.user.id);
-        if (activo) setPerfil(perfilActual);
+        if (!activo) return;
+
+        if (perfilActual && !perfilActual.activo) {
+          await supabase.auth.signOut();
+          if (!activo) return;
+          setSesion(null);
+          setPerfil(null);
+          setCargando(false);
+          return;
+        }
+
+        setPerfil(perfilActual);
       } else {
         setPerfil(null);
       }
@@ -79,11 +94,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        void cargarPerfil(nuevaSesion.user.id).then((perfilActual) => {
-          if (activo) {
-            setPerfil(perfilActual);
+        void cargarPerfil(nuevaSesion.user.id).then(async (perfilActual) => {
+          if (!activo) return;
+
+          if (perfilActual && !perfilActual.activo) {
+            await supabase.auth.signOut();
+            if (!activo) return;
+            setSesion(null);
+            setPerfil(null);
             setCargando(false);
+            return;
           }
+
+          setPerfil(perfilActual);
+          setCargando(false);
         });
       },
     );
@@ -95,12 +119,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const iniciarSesion = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
 
-    return error?.message ?? null;
+    if (error) {
+      return error.message;
+    }
+
+    const userId = data.user?.id ?? data.session?.user.id;
+    if (!userId) {
+      await supabase.auth.signOut();
+      return 'No se pudo iniciar sesión.';
+    }
+
+    const perfilActual = await cargarPerfil(userId);
+    if (perfilActual && !perfilActual.activo) {
+      await supabase.auth.signOut();
+      return MENSAJE_CUENTA_INACTIVA;
+    }
+
+    return null;
   };
 
   const cerrarSesion = async () => {
