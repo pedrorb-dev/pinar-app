@@ -8,12 +8,19 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
+import { useSincronizacion } from '@/hooks/use-sincronizacion';
 import { configurarMapbox } from '@/lib/mapbox';
 
 SplashScreen.preventAutoHideAsync();
 
 // Inicializa el token público de Mapbox una sola vez al arrancar (no-op en web).
 configurarMapbox();
+
+/** Monta el disparador de sincronización sin renderizar nada. */
+function SincronizacionAutomatica() {
+  useSincronizacion();
+  return null;
+}
 
 function RootNavigator() {
   const { sesion, cargando } = useAuth();
@@ -73,6 +80,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={navTheme}>
       <AuthProvider>
+        <SincronizacionAutomatica />
         <AnimatedSplashOverlay />
         <RootNavigator />
       </AuthProvider>

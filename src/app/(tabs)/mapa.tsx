@@ -26,6 +26,12 @@ export default function MapaScreen() {
   });
 
   const consultarMapa = useCallback(() => {
+    // Sin token no se registra la apertura: evita gastar la cuota mensual.
+    if (!MAPBOX_TOKEN) {
+      setCargandoMapa(false);
+      return undefined;
+    }
+
     let activo = true;
     setCargandoMapa(true);
     setErrorMapa(null);
@@ -63,6 +69,18 @@ export default function MapaScreen() {
     consultarMapa();
   };
 
+  if (!MAPBOX_TOKEN) {
+    return (
+      <ThemedView style={styles.centro}>
+        <EmptyState
+          titulo="Falta configurar Mapbox"
+          mensaje="Agrega EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN en el archivo .env y reinicia la app."
+          tono="error"
+        />
+      </ThemedView>
+    );
+  }
+
   if (cargandoMapa) {
     return (
       <ThemedView style={styles.centro}>
@@ -79,18 +97,6 @@ export default function MapaScreen() {
           mensaje={errorMapa}
           accionLabel="Reintentar"
           onAccion={reintentarMapa}
-          tono="error"
-        />
-      </ThemedView>
-    );
-  }
-
-  if (!MAPBOX_TOKEN) {
-    return (
-      <ThemedView style={styles.centro}>
-        <EmptyState
-          titulo="Falta configurar Mapbox"
-          mensaje="Agrega EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN en el archivo .env y reinicia la app."
           tono="error"
         />
       </ThemedView>

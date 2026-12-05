@@ -2,6 +2,8 @@ export type EstadoPedido = 'pendiente' | 'atrasado' | 'completo' | 'cancelado';
 
 export type TipoPago = 'credito' | 'contado';
 
+export type EstadoSincronizacion = 'pendiente' | 'modificado' | 'sincronizado';
+
 export type RolUsuario = 'vendedor' | 'admin';
 
 export type Vendedor = {
@@ -51,6 +53,8 @@ export type Pedido = {
   comentarios: ComentarioPedido[];
   creadoEn: string;
   actualizadoEn: string;
+  /** `true` si la fila local tiene algo pendiente de subir a Supabase. */
+  pendienteSync?: boolean;
 };
 
 // Campos que el formulario produce; el resto lo pone el repositorio.
