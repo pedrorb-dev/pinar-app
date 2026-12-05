@@ -1,5 +1,5 @@
 import { router, usePreventRemove } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -13,11 +13,16 @@ import {
 
 import { DiscardChangesModal } from '@/components/discard-changes-modal';
 import { EmptyState } from '@/components/empty-state';
+import { FotoDomicilio } from '@/components/foto-domicilio';
 import { PedidoForm } from '@/components/pedido-form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { crearPedido } from '@/data/pedidos-repository';
+import {
+  esUriLocal,
+  subirFotoDomicilio,
+} from '@/data/storage-repository';
 import { usePedidoForm } from '@/hooks/use-pedido-form';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
@@ -76,7 +81,13 @@ export default function NuevoPedidoScreen() {
     setGuardando(true);
 
     try {
-      await crearPedido(valor, vendedorPropio);
+      const foto = valor.fotoDomicilio;
+      const input =
+        foto && esUriLocal(foto)
+          ? { ...valor, fotoDomicilio: await subirFotoDomicilio(foto) }
+          : valor;
+
+      await crearPedido(input, vendedorPropio);
       setSaliendo(true);
       disablePrevention();
       if (router.canGoBack()) {
@@ -133,7 +144,14 @@ export default function NuevoPedidoScreen() {
             valor={valor}
             errores={errores}
             onCambiar={cambiar}
-          />
+          >
+            <Seccion titulo="Foto de domicilio">
+              <FotoDomicilio
+                uri={valor.fotoDomicilio}
+                onCambiar={(uri) => cambiar('fotoDomicilio', uri)}
+              />
+            </Seccion>
+          </PedidoForm>
 
           <Pressable
             onPress={guardar}
@@ -172,6 +190,21 @@ export default function NuevoPedidoScreen() {
   );
 }
 
+function Seccion({
+  titulo,
+  children,
+}: {
+  titulo: string;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.seccion}>
+      <ThemedText style={styles.tituloSeccion}>{titulo}</ThemedText>
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   pantalla: {
     flex: 1,
@@ -185,6 +218,14 @@ const styles = StyleSheet.create({
     padding: Spacing.two,
     borderWidth: 1,
     borderRadius: 10,
+  },
+  seccion: {
+    gap: Spacing.two,
+  },
+  tituloSeccion: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: 700,
   },
   botonGuardar: {
     minHeight: 48,

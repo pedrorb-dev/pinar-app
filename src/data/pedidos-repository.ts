@@ -55,6 +55,7 @@ const PEDIDO_SELECT = `
   vendedor:vendedores!pedidos_vendedor_id_fkey(nombre),
   comentarios:pedido_comentarios(
     id,
+    autor_id,
     texto,
     creado_en,
     autor:vendedores!pedido_comentarios_autor_id_fkey(nombre)
@@ -63,6 +64,7 @@ const PEDIDO_SELECT = `
 
 type ComentarioRow = {
   id: string;
+  autor_id: string;
   texto: string;
   creado_en: string;
   autor: { nombre: string } | { nombre: string }[] | null;
@@ -107,6 +109,7 @@ function nombreRelacion(
 function mapearComentario(row: ComentarioRow): ComentarioPedido {
   return {
     id: row.id,
+    autorId: row.autor_id,
     autor: nombreRelacion(row.autor),
     texto: row.texto,
     creadoEn: row.creado_en,
@@ -291,6 +294,62 @@ export async function cambiarEstado(
   }
 
   return mapearPedido(data as unknown as PedidoRow);
+}
+
+async function obtenerUsuarioId(): Promise<string> {
+  const { data, error } = await supabase.auth.getUser();
+
+  if (error || !data.user) {
+    throw new Error(
+      'Tu sesión expiró. Vuelve a iniciar sesión para comentar.',
+    );
+  }
+
+  return data.user.id;
+}
+
+/** Publica un comentario del usuario autenticado en el pedido indicado. */
+export async function crearComentario(
+  pedidoId: string,
+  texto: string,
+): Promise<void> {
+  const autorId = await obtenerUsuarioId();
+  const { error } = await supabase.from('pedido_comentarios').insert({
+    pedido_id: pedidoId,
+    autor_id: autorId,
+    texto,
+  });
+
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudo publicar el comentario.'));
+  }
+}
+
+/** Actualiza el texto de un comentario propio. */
+export async function editarComentario(
+  comentarioId: string,
+  texto: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from('pedido_comentarios')
+    .update({ texto })
+    .eq('id', comentarioId);
+
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudo editar el comentario.'));
+  }
+}
+
+/** Borra un comentario propio. */
+export async function borrarComentario(comentarioId: string): Promise<void> {
+  const { error } = await supabase
+    .from('pedido_comentarios')
+    .delete()
+    .eq('id', comentarioId);
+
+  if (error) {
+    throw new Error(mensajeError(error, 'No se pudo borrar el comentario.'));
+  }
 }
 
 type RpcPorVendedor = {

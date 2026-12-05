@@ -1,14 +1,13 @@
 import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
-import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
   View,
   type ScrollViewInstance,
 } from "react-native";
@@ -17,11 +16,19 @@ import { ComentarioItem } from "@/components/comentario-item";
 import { DiscardChangesModal } from "@/components/discard-changes-modal";
 import { EmptyState } from "@/components/empty-state";
 import { EstadoBadge } from "@/components/estado-badge";
+import { FotoDomicilio } from "@/components/foto-domicilio";
 import { PedidoForm } from "@/components/pedido-form";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { Spacing } from "@/constants/theme";
-import { actualizarPedido } from "@/data/pedidos-repository";
+import {
+  actualizarPedido,
+  crearComentario,
+} from "@/data/pedidos-repository";
+import {
+  esUriLocal,
+  subirFotoDomicilio,
+} from "@/data/storage-repository";
 import { useAuth } from "@/hooks/use-auth";
 import { usePedido } from "@/hooks/use-pedido";
 import { usePedidoForm } from "@/hooks/use-pedido-form";
@@ -30,7 +37,7 @@ import { mismosDatos, pedidoAInput } from "@/utils/pedido-input";
 
 export default function DetallePedidoScreen() {
   const theme = useTheme();
-  const { rol, usuarioActual } = useAuth();
+  const { rol, perfil, usuarioActual } = useAuth();
 
   const parametros = useLocalSearchParams<{ id: string }>();
   const id =
@@ -45,6 +52,9 @@ export default function DetallePedidoScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [descartando, setDescartando] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+  const [nuevoComentario, setNuevoComentario] = useState("");
+  const [enviandoComentario, setEnviandoComentario] = useState(false);
+  const [errorComentario, setErrorComentario] = useState<string | null>(null);
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   const repetirSalida = useRef<(() => void) | null>(null);
@@ -111,7 +121,13 @@ export default function DetallePedidoScreen() {
     setGuardando(true);
 
     try {
-      await actualizarPedido(pedido.id, valor);
+      const foto = valor.fotoDomicilio;
+      const input =
+        foto && esUriLocal(foto)
+          ? { ...valor, fotoDomicilio: await subirFotoDomicilio(foto) }
+          : valor;
+
+      await actualizarPedido(pedido.id, input);
       disablePrevention();
       volverALista();
     } catch (causa) {
@@ -122,6 +138,31 @@ export default function DetallePedidoScreen() {
           ? causa.message
           : "No se pudo guardar el pedido.",
       );
+    }
+  };
+
+  const enviarComentario = async () => {
+    const texto = nuevoComentario.trim();
+
+    if (!pedido || !texto || enviandoComentario) {
+      return;
+    }
+
+    setEnviandoComentario(true);
+    setErrorComentario(null);
+
+    try {
+      await crearComentario(pedido.id, texto);
+      setNuevoComentario("");
+      recargar();
+    } catch (causa) {
+      setErrorComentario(
+        causa instanceof Error
+          ? causa.message
+          : "No se pudo publicar el comentario.",
+      );
+    } finally {
+      setEnviandoComentario(false);
     }
   };
 
@@ -220,7 +261,11 @@ export default function DetallePedidoScreen() {
             soloLectura={soloLectura}
           >
             <Seccion titulo="Foto de domicilio">
-              <FotoPlaceholder foto={pedido.fotoDomicilio} />
+              <FotoDomicilio
+                uri={valor.fotoDomicilio}
+                onCambiar={(uri) => cambiar("fotoDomicilio", uri)}
+                deshabilitado={soloLectura}
+              />
             </Seccion>
 
             <Seccion titulo="Comentarios">
@@ -235,8 +280,74 @@ export default function DetallePedidoScreen() {
                     <ComentarioItem
                       key={comentario.id}
                       comentario={comentario}
+                      esPropio={perfil?.id === comentario.autorId}
+                      onCambio={recargar}
                     />
                   ))}
+                </View>
+              )}
+
+              {soloLectura ? null : (
+                <View style={styles.comentarioNuevo}>
+                  <TextInput
+                    value={nuevoComentario}
+                    onChangeText={setNuevoComentario}
+                    placeholder="Escribe un comentario…"
+                    placeholderTextColor={theme.textSecondary}
+                    selectionColor={theme.primary}
+                    multiline
+                    editable={!enviandoComentario}
+                    accessibilityLabel="Nuevo comentario"
+                    style={[
+                      styles.comentarioInput,
+                      {
+                        color: theme.text,
+                        backgroundColor: theme.backgroundElement,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  />
+                  {errorComentario ? (
+                    <ThemedText type="small" style={{ color: theme.danger }}>
+                      {errorComentario}
+                    </ThemedText>
+                  ) : null}
+                  <Pressable
+                    onPress={() => void enviarComentario()}
+                    disabled={enviandoComentario || !nuevoComentario.trim()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Enviar comentario"
+                    accessibilityState={{
+                      disabled: enviandoComentario || !nuevoComentario.trim(),
+                      busy: enviandoComentario,
+                    }}
+                    style={({ pressed }) => [
+                      styles.botonEnviarComentario,
+                      {
+                        backgroundColor: theme.primary,
+                        opacity:
+                          enviandoComentario || !nuevoComentario.trim()
+                            ? 0.5
+                            : pressed
+                              ? 0.8
+                              : 1,
+                      },
+                    ]}
+                  >
+                    {enviandoComentario ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={theme.primaryContrast}
+                      />
+                    ) : (
+                      <ThemedText
+                        type="smallBold"
+                        style={{ color: theme.primaryContrast }}
+                      >
+                        Enviar
+                      </ThemedText>
+                    )}
+                  </Pressable>
                 </View>
               )}
             </Seccion>
@@ -308,43 +419,6 @@ function Seccion({
   );
 }
 
-/** Espacio reservado para la foto del domicilio hasta que exista la cámara. */
-function FotoPlaceholder({ foto }: { foto: string | null }) {
-  const theme = useTheme();
-
-  if (foto) {
-    return (
-      <Image
-        source={{ uri: foto }}
-        accessibilityLabel="Foto del domicilio"
-        style={[styles.foto, { borderColor: theme.border }]}
-      />
-    );
-  }
-
-  return (
-    <View
-      style={[
-        styles.fotoVacia,
-        { borderColor: theme.border, backgroundColor: theme.backgroundElement },
-      ]}
-    >
-      <SymbolView
-        name={{ ios: "camera", android: "camera_alt", web: "camera_alt" }}
-        tintColor={theme.textSecondary}
-        size={28}
-      />
-      <ThemedText
-        type="small"
-        themeColor="textSecondary"
-        style={styles.fotoTexto}
-      >
-        La foto del domicilio se agregará al capturarla desde la app.
-      </ThemedText>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   pantalla: {
     flex: 1,
@@ -383,24 +457,26 @@ const styles = StyleSheet.create({
   comentarios: {
     gap: Spacing.two,
   },
-  foto: {
-    width: "100%",
-    height: 180,
+  comentarioNuevo: {
+    gap: Spacing.two,
+  },
+  comentarioInput: {
+    minHeight: 72,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
     borderWidth: 1,
     borderRadius: 10,
+    fontSize: 14,
+    textAlignVertical: "top",
   },
-  fotoVacia: {
+  botonEnviarComentario: {
+    minHeight: 40,
+    minWidth: 96,
+    alignSelf: "flex-end",
     alignItems: "center",
     justifyContent: "center",
-    gap: Spacing.two,
-    padding: Spacing.four,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderRadius: 10,
-  },
-  fotoTexto: {
-    maxWidth: 320,
-    textAlign: "center",
+    paddingHorizontal: Spacing.four,
+    borderRadius: 999,
   },
   botonGuardar: {
     minHeight: 48,

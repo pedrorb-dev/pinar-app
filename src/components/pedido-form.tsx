@@ -29,7 +29,7 @@ type PedidoFormProps = {
   incluirEstado?: boolean;
   /** Bloquea la captura (p. ej. pedido de otro vendedor). */
   soloLectura?: boolean;
-  /** Secciones extra de la pantalla de edición (foto, comentarios). */
+  /** Secciones extra que añaden las pantallas de crear y editar (foto, comentarios). */
   children?: ReactNode;
 };
 

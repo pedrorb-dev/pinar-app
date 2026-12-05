@@ -19,6 +19,7 @@ export type PerfilUsuario = {
 
 export type ComentarioPedido = {
   id: string;
+  autorId: string; // = pedido_comentarios.autor_id
   autor: string;
   texto: string;
   creadoEn: string; // ISO 8601

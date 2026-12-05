@@ -35,7 +35,15 @@ function comentario(
   texto: string,
   haceDias: number,
 ): ComentarioPedido {
-  return { id, autor, texto, creadoEn: iso(-haceDias, 12, 0) };
+  const vendedor = VENDEDORES.find((candidato) => candidato.nombre === autor);
+
+  return {
+    id,
+    autorId: vendedor?.id ?? VENDEDORES[0].id,
+    autor,
+    texto,
+    creadoEn: iso(-haceDias, 12, 0),
+  };
 }
 
 type SemillaPedido = {

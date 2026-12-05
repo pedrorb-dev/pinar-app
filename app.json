@@ -32,6 +32,13 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permite que Cambaceo Pedidos acceda a tus fotos para adjuntar la foto del domicilio del pedido.",
+          "cameraPermission": "Permite que Cambaceo Pedidos use la cámara para tomar la foto del domicilio del pedido."
+        }
       ]
     ],
     "experiments": {
