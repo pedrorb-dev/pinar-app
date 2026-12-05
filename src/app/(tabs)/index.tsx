@@ -61,25 +61,23 @@ export default function PedidosScreen() {
         onLimpiarFiltros={limpiarFiltros}
         mostrarVendedor={!esVendedor}
         onAbrirPedido={abrirPedido}
-        paddingBottom={esVendedor ? 96 : Spacing.four}
+        paddingBottom={96}
       />
 
-      {esVendedor ? (
-        <Pressable
-          onPress={() => router.push('/pedido/nuevo')}
-          accessibilityRole="button"
-          accessibilityLabel="Nuevo pedido"
-          style={({ pressed }) => [
-            styles.fab,
-            { backgroundColor: theme.primary, opacity: pressed ? 0.8 : 1 },
-          ]}>
-          <SymbolView
-            name={{ ios: 'plus', android: 'add', web: 'add' }}
-            tintColor={theme.primaryContrast}
-            size={28}
-          />
-        </Pressable>
-      ) : null}
+      <Pressable
+        onPress={() => router.push('/pedido/nuevo')}
+        accessibilityRole="button"
+        accessibilityLabel="Nuevo pedido"
+        style={({ pressed }) => [
+          styles.fab,
+          { backgroundColor: theme.primary, opacity: pressed ? 0.8 : 1 },
+        ]}>
+        <SymbolView
+          name={{ ios: 'plus', android: 'add', web: 'add' }}
+          tintColor={theme.primaryContrast}
+          size={28}
+        />
+      </Pressable>
     </ThemedView>
   );
 }

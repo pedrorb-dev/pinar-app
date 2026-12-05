@@ -236,6 +236,7 @@ Convenciones de mapeo (`snake_case` de Postgres → `camelCase` de TS):
 - [ ] Un vendedor ve únicamente sus pedidos; un admin ve los de todos (RLS + filtro).
 - [ ] La pestaña Dashboard no aparece para el rol vendedor.
 - [ ] Crear un pedido como vendedor lo inserta en Postgres y aparece en la lista tras recargar.
+- [ ] Un admin también puede levantar un pedido; se guarda con su `vendedor_id` y aparece en Pedidos.
 - [ ] Pasar un pedido a `completo`/`cancelado` lo mueve a Historial y persiste en la BD.
 - [ ] La búsqueda es insensible a acentos: "Avila" encuentra "Ávila" (contra Postgres).
 - [ ] El Dashboard (admin) muestra total, por estado y por vendedor correctos vía el RPC.
@@ -254,7 +255,7 @@ Convenciones de mapeo (`snake_case` de Postgres → `camelCase` de TS):
 - **Sí:** Trigger `handle_new_user` que crea la fila en `vendedores` (rol `vendedor` por defecto) al registrarse; la promoción a admin es manual.
 - **Sí:** Reemplazo total del mock; `src/mocks/pedidos.ts` se conserva solo como referencia de seed. Descartado un flag `USE_MOCK`.
 - **Sí:** Header con solo logout. Descartado mostrar nombre/rol y mantener un switch dev.
-- **Sí:** `usuarioActual` sigue siendo `null` para admin (solo existe para el rol vendedor), para no tocar la lógica de filtros de `index.tsx`/`historial.tsx`.
+- **Sí:** `usuarioActual` sigue siendo `null` para admin (se usa solo para filtrar listas), para no tocar la lógica de filtros de `index.tsx`/`historial.tsx`. El admin **sí** puede levantar pedidos: se guardan a su nombre (`vendedor_id = auth.uid()`, su propia fila de `vendedores`).
 - **No:** Offline (SQLite/NetInfo/desalojo) y Storage (fotos), que van en specs separados.
 - **No:** Crear/editar comentarios (siguen en solo lectura).
 - **No:** Gestión completa de usuarios (editar/ban) ni Edge Functions.

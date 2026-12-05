@@ -19,6 +19,7 @@ Aplicación móvil desarrollada en **React Native (Expo SDK 58)** para la captur
   - **Pendiente:** soporte completo sin conexión a internet (offline-first).
 - **Administrador:**
   - Acceso global a los pedidos de todos los vendedores.
+  - Puede levantar pedidos a su nombre (quedan asignados a su propia fila de `vendedores`).
   - **Mini Dashboard** con métricas (total, por estado y por vendedor).
   - **Gestión de usuarios:** lista vendedores y da de alta usuarios (email, contraseña, nombre, rol).
   - **Pendiente:** actualización rápida agitando el dispositivo (**Acelerómetro**).

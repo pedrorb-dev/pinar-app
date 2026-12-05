@@ -24,8 +24,14 @@ import { useTheme } from '@/hooks/use-theme';
 
 export default function NuevoPedidoScreen() {
   const theme = useTheme();
-  const { usuarioActual } = useAuth();
+  const { perfil } = useAuth();
   const { valor, errores, tocado, cambiar, validar } = usePedidoForm();
+
+  // El vendedor dueño del pedido. Para un vendedor es él mismo; para un admin,
+  // su propia fila de `vendedores` (el admin también puede levantar pedidos).
+  const vendedorPropio = perfil
+    ? { id: perfil.id, nombre: perfil.nombre }
+    : null;
 
   const [guardando, setGuardando] = useState(false);
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
@@ -54,7 +60,7 @@ export default function NuevoPedidoScreen() {
   };
 
   const guardar = async () => {
-    if (!usuarioActual || guardando) {
+    if (!vendedorPropio || guardando) {
       return;
     }
 
@@ -70,7 +76,7 @@ export default function NuevoPedidoScreen() {
     setGuardando(true);
 
     try {
-      await crearPedido(valor, usuarioActual);
+      await crearPedido(valor, vendedorPropio);
       setSaliendo(true);
       disablePrevention();
       if (router.canGoBack()) {
@@ -86,12 +92,12 @@ export default function NuevoPedidoScreen() {
     }
   };
 
-  if (!usuarioActual) {
+  if (!vendedorPropio) {
     return (
       <ThemedView style={styles.pantalla}>
         <EmptyState
-          titulo="Solo vendedores"
-          mensaje="Tu cuenta no tiene permisos para levantar pedidos."
+          titulo="Perfil no disponible"
+          mensaje="No se pudo cargar tu perfil. Vuelve a iniciar sesión para levantar un pedido."
         />
       </ThemedView>
     );
