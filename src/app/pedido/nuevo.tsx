@@ -1,9 +1,9 @@
 import { router, usePreventRemove } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,6 +29,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 export default function NuevoPedidoScreen() {
   const theme = useTheme();
+  const headerHeight = useHeaderHeight();
   const { perfil } = useAuth();
   const { valor, errores, tocado, cambiar, validar } = usePedidoForm();
 
@@ -118,7 +119,8 @@ export default function NuevoPedidoScreen() {
     <ThemedView style={styles.pantalla}>
       <KeyboardAvoidingView
         style={styles.pantalla}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior="padding"
+        keyboardVerticalOffset={headerHeight}>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={styles.contenido}

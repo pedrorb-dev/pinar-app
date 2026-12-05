@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,6 +37,7 @@ import { mismosDatos, pedidoAInput } from "@/utils/pedido-input";
 
 export default function DetallePedidoScreen() {
   const theme = useTheme();
+  const headerHeight = useHeaderHeight();
   const { rol, perfil, usuarioActual } = useAuth();
 
   const parametros = useLocalSearchParams<{ id: string }>();
@@ -221,7 +222,8 @@ export default function DetallePedidoScreen() {
     <ThemedView style={styles.pantalla}>
       <KeyboardAvoidingView
         style={styles.pantalla}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={headerHeight}
       >
         <ScrollView
           ref={scrollRef}

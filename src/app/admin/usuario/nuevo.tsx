@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,6 +27,7 @@ const ROLES: { valor: RolUsuario; etiqueta: string }[] = [
 
 export default function NuevoUsuarioScreen() {
   const theme = useTheme();
+  const headerHeight = useHeaderHeight();
   const { rol } = useAuth();
 
   const [nombre, setNombre] = useState('');
@@ -79,7 +80,8 @@ export default function NuevoUsuarioScreen() {
     <ThemedView style={styles.pantalla}>
       <KeyboardAvoidingView
         style={styles.pantalla}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={headerHeight}
       >
         <ScrollView
           contentContainerStyle={styles.contenido}

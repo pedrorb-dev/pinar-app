@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -59,10 +58,7 @@ export default function LoginScreen() {
 
   return (
     <ThemedView style={styles.pantalla}>
-      <KeyboardAvoidingView
-        style={styles.pantalla}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingView style={styles.pantalla} behavior="padding">
         <ScrollView
           contentContainerStyle={styles.contenido}
           keyboardShouldPersistTaps="handled"
