@@ -10,6 +10,7 @@ import type { Session } from '@supabase/supabase-js';
 
 import { supabase } from '@/lib/supabase';
 import type { PerfilUsuario, RolUsuario, Vendedor } from '@/types/pedido';
+import { mensajeDeError } from '@/utils/errores';
 
 type AuthContextValue = {
   sesion: Session | null;
@@ -28,22 +29,28 @@ const MENSAJE_CUENTA_INACTIVA =
   'Tu cuenta fue dada de baja. Contacta al administrador.';
 
 async function cargarPerfil(userId: string): Promise<PerfilUsuario | null> {
-  const { data, error } = await supabase
-    .from('vendedores')
-    .select('id, nombre, rol, activo')
-    .eq('id', userId)
-    .maybeSingle();
+  try {
+    const { data, error } = await supabase
+      .from('vendedores')
+      .select('id, nombre, rol, activo')
+      .eq('id', userId)
+      .maybeSingle();
 
-  if (error || !data) {
+    if (error || !data) {
+      return null;
+    }
+
+    return {
+      id: data.id,
+      nombre: data.nombre,
+      rol: data.rol as RolUsuario,
+      activo: data.activo as boolean,
+    };
+  } catch {
+    // Sin red no se puede leer el perfil; el usuario sigue con la sesión
+    // guardada y se reintenta en el siguiente arranque con conexión.
     return null;
   }
-
-  return {
-    id: data.id,
-    nombre: data.nombre,
-    rol: data.rol as RolUsuario,
-    activo: data.activo as boolean,
-  };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -119,28 +126,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const iniciarSesion = async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-    if (error) {
-      return error.message;
+      if (error) {
+        return mensajeDeError(
+          error,
+          'No se pudo iniciar sesión. Verifica tu correo y contraseña.',
+        );
+      }
+
+      const userId = data.user?.id ?? data.session?.user.id;
+      if (!userId) {
+        await supabase.auth.signOut();
+        return 'No se pudo iniciar sesión.';
+      }
+
+      const perfilActual = await cargarPerfil(userId);
+      if (perfilActual && !perfilActual.activo) {
+        await supabase.auth.signOut();
+        return MENSAJE_CUENTA_INACTIVA;
+      }
+
+      return null;
+    } catch (causa) {
+      return mensajeDeError(
+        causa,
+        'No se pudo iniciar sesión. Verifica tu correo y contraseña.',
+      );
     }
-
-    const userId = data.user?.id ?? data.session?.user.id;
-    if (!userId) {
-      await supabase.auth.signOut();
-      return 'No se pudo iniciar sesión.';
-    }
-
-    const perfilActual = await cargarPerfil(userId);
-    if (perfilActual && !perfilActual.activo) {
-      await supabase.auth.signOut();
-      return MENSAJE_CUENTA_INACTIVA;
-    }
-
-    return null;
   };
 
   const cerrarSesion = async () => {

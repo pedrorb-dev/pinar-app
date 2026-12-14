@@ -13,6 +13,11 @@ import {
 } from '@/data/local-pedidos';
 import { subirFotosDomicilio } from '@/data/storage-repository';
 import { bdDisponible } from '@/lib/db';
+import {
+  claveEstadisticas,
+  guardarInstantanea,
+  leerInstantanea,
+} from '@/lib/instantaneas';
 import { hayConexion } from '@/lib/red';
 import { supabase } from '@/lib/supabase';
 import type {
@@ -22,6 +27,7 @@ import type {
   Pedido,
   Vendedor,
 } from '@/types/pedido';
+import { esErrorDeRed, mensajeDeError } from '@/utils/errores';
 import { diasDesdeHoy, hoy } from '@/utils/fecha';
 import { normalizar } from '@/utils/texto';
 
@@ -54,7 +60,13 @@ export type DashboardStats = {
   total: number;
   porEstado: Record<EstadoPedido, number>;
   porVendedor: VendedorStats[];
+  /** `remoto` = consultado ahora; `cache` = última instantánea guardada. */
+  origen: 'remoto' | 'cache';
+  /** ISO 8601 de la última consulta remota exitosa (solo con `origen: 'cache'`). */
+  actualizadoEn?: string;
 };
+
+type DatosDashboard = Omit<DashboardStats, 'origen' | 'actualizadoEn'>;
 
 const ESTADOS_ACTIVOS: readonly EstadoPedido[] = ['pendiente', 'atrasado'];
 const ESTADOS_HISTORIAL: readonly EstadoPedido[] = ['completo', 'cancelado'];
@@ -161,8 +173,8 @@ function mapearPedido(row: PedidoRow): Pedido {
   };
 }
 
-function mensajeError(error: { message: string }, respaldo: string): string {
-  return error.message || respaldo;
+function mensajeError(error: unknown, respaldo: string): string {
+  return mensajeDeError(error, respaldo);
 }
 
 function porEstadoVacio(): Record<EstadoPedido, number> {
@@ -284,7 +296,7 @@ export async function listarPedidos(
       }
     }
 
-    throw causa;
+    throw new Error(mensajeError(causa, 'No se pudieron cargar los pedidos.'));
   }
 }
 
@@ -337,7 +349,7 @@ export async function obtenerPedido(id: string): Promise<Pedido | null> {
       return local;
     }
 
-    throw causa;
+    throw new Error(mensajeError(causa, 'No se pudo cargar el pedido.'));
   }
 }
 
@@ -766,16 +778,20 @@ type RpcEstadisticas = {
   por_vendedor?: RpcPorVendedor[];
 };
 
-/** Estadísticas globales o de un solo vendedor para el Dashboard. */
-export async function obtenerEstadisticas(
+const MENSAJE_ESTADISTICAS = 'No se pudieron cargar las estadísticas.';
+
+const MENSAJE_SIN_INSTANTANEA =
+  'Sin conexión y aún no hay datos guardados del dashboard. Conéctate una vez para verlos.';
+
+async function obtenerEstadisticasRemotas(
   vendedorId?: string,
-): Promise<DashboardStats> {
+): Promise<DatosDashboard> {
   const { data, error } = await supabase.rpc('obtener_estadisticas', {
     p_vendedor_id: vendedorId ?? null,
   });
 
   if (error) {
-    throw new Error(mensajeError(error, 'No se pudieron cargar las estadísticas.'));
+    throw error;
   }
 
   const stats = (data ?? {}) as RpcEstadisticas;
@@ -797,4 +813,48 @@ export async function obtenerEstadisticas(
       cancelados: Number(v.cancelados ?? 0),
     })),
   };
+}
+
+/** Devuelve la última instantánea guardada o lanza un mensaje amable. */
+async function estadisticasDesdeInstantanea(
+  clave: string,
+): Promise<DashboardStats> {
+  const instantanea = await leerInstantanea<DatosDashboard>(clave);
+  if (!instantanea) {
+    throw new Error(MENSAJE_SIN_INSTANTANEA);
+  }
+
+  return {
+    ...instantanea.datos,
+    origen: 'cache',
+    actualizadoEn: instantanea.actualizadoEn,
+  };
+}
+
+/**
+ * Estadísticas globales o de un solo vendedor para el Dashboard. Es remoto-first:
+ * cada respuesta buena se guarda como instantánea y, sin red (o ante un fallo
+ * de DNS/red), se devuelve la última guardada.
+ */
+export async function obtenerEstadisticas(
+  vendedorId?: string,
+): Promise<DashboardStats> {
+  const clave = claveEstadisticas(vendedorId);
+
+  if (!(await hayConexion())) {
+    return estadisticasDesdeInstantanea(clave);
+  }
+
+  try {
+    const datos = await obtenerEstadisticasRemotas(vendedorId);
+    await guardarInstantanea(clave, datos);
+    return { ...datos, origen: 'remoto' };
+  } catch (causa) {
+    // NetInfo puede reportar conexión con un portal cautivo o DNS roto.
+    if (esErrorDeRed(causa)) {
+      return estadisticasDesdeInstantanea(clave);
+    }
+
+    throw new Error(mensajeDeError(causa, MENSAJE_ESTADISTICAS));
+  }
 }

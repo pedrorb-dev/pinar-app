@@ -4,12 +4,15 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { EmptyState } from '@/components/empty-state';
 import { MapaPedidos } from '@/components/mapa-pedidos';
+import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
 import { abrirMapa, type EstadoMapa } from '@/data/mapa-repository';
 import { useAuth } from '@/hooks/use-auth';
 import { usePedidos } from '@/hooks/use-pedidos';
 import { useTheme } from '@/hooks/use-theme';
 import { MAPBOX_TOKEN } from '@/lib/mapbox';
+import { formatearFechaHora } from '@/utils/fecha';
 
 export default function MapaScreen() {
   const theme = useTheme();
@@ -139,6 +142,24 @@ export default function MapaScreen() {
   return (
     <View style={styles.contenedor}>
       <MapaPedidos pedidos={pedidos} />
+      {estadoMapa?.origen === 'cache' ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.avisoOffline,
+            {
+              backgroundColor: theme.backgroundElement,
+              borderColor: theme.border,
+            },
+          ]}
+        >
+          <ThemedText type="small" themeColor="textSecondary">
+            {estadoMapa.actualizadoEn
+              ? `Sin conexión · contador del ${formatearFechaHora(estadoMapa.actualizadoEn)}`
+              : 'Sin conexión · contador no disponible'}
+          </ThemedText>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -151,5 +172,16 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avisoOffline: {
+    position: 'absolute',
+    top: Spacing.three,
+    left: Spacing.three,
+    right: Spacing.three,
+    alignItems: 'center',
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    borderWidth: 1,
+    borderRadius: 999,
   },
 });

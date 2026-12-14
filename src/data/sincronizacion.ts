@@ -14,6 +14,7 @@ import { esUriLocal, subirFotoDomicilio } from '@/data/storage-repository';
 import { bdDisponible } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 import type { Pedido } from '@/types/pedido';
+import { mensajeDeError } from '@/utils/errores';
 
 let sincronizacionEnCurso: Promise<void> | null = null;
 
@@ -82,7 +83,9 @@ async function insertarPedidoEnServidor(
     .single();
 
   if (error) {
-    throw new Error(error.message || 'No se pudo crear el pedido pendiente.');
+    throw new Error(
+      mensajeDeError(error, 'No se pudo crear el pedido pendiente.'),
+    );
   }
 
   const idServidor = (data as { id: string }).id;
@@ -104,7 +107,9 @@ async function actualizarPedidoEnServidor(
     .eq('id', pedido.id);
 
   if (error) {
-    throw new Error(error.message || 'No se pudo actualizar el pedido pendiente.');
+    throw new Error(
+      mensajeDeError(error, 'No se pudo actualizar el pedido pendiente.'),
+    );
   }
 
   await reemplazarFotos(pedido.id, fotos);

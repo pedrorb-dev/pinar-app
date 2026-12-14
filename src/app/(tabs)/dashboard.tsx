@@ -10,6 +10,7 @@ import type { VendedorStats } from "@/data/pedidos-repository";
 import { useEstadisticas } from "@/hooks/use-estadisticas";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
+import { formatearFechaHora } from "@/utils/fecha";
 
 export default function DashboardScreen() {
   const theme = useTheme();
@@ -55,11 +56,28 @@ export default function DashboardScreen() {
     );
   }
 
-  const { total, porEstado, porVendedor } = estadisticas;
+  const { total, porEstado, porVendedor, origen, actualizadoEn } = estadisticas;
 
   return (
     <ThemedView style={styles.pantalla}>
       <ScrollView contentContainerStyle={styles.contenido}>
+        {origen === "cache" ? (
+          <View
+            style={[
+              styles.avisoCache,
+              {
+                backgroundColor: theme.backgroundElement,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <ThemedText type="small" themeColor="textSecondary">
+              {actualizadoEn
+                ? `Sin conexión · datos del ${formatearFechaHora(actualizadoEn)}`
+                : "Sin conexión · mostrando los últimos datos guardados"}
+            </ThemedText>
+          </View>
+        ) : null}
         <View
           accessible
           accessibilityLabel={`Pedidos totales: ${total}`}
@@ -205,6 +223,12 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     padding: Spacing.three,
     paddingBottom: Spacing.six,
+  },
+  avisoCache: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    borderWidth: 1,
+    borderRadius: 10,
   },
   encabezado: {
     gap: Spacing.half,

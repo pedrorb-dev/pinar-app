@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import type { RolUsuario } from '@/types/pedido';
+import { mensajeDeError } from '@/utils/errores';
 
 export type VendedorListado = {
   id: string;
@@ -36,34 +37,44 @@ function mapearVendedor(row: VendedorRow): VendedorListado {
 const VENDEDOR_SELECT = 'id, nombre, email, rol, activo, creado_en, baja_en';
 
 export async function listarVendedores(): Promise<VendedorListado[]> {
-  const { data, error } = await supabase
-    .from('vendedores')
-    .select(VENDEDOR_SELECT)
-    .order('creado_en', { ascending: false });
+  try {
+    const { data, error } = await supabase
+      .from('vendedores')
+      .select(VENDEDOR_SELECT)
+      .order('creado_en', { ascending: false });
 
-  if (error) {
-    throw new Error(error.message || 'No se pudieron cargar los vendedores.');
+    if (error) {
+      throw error;
+    }
+
+    return ((data ?? []) as VendedorRow[]).map(mapearVendedor);
+  } catch (causa) {
+    throw new Error(
+      mensajeDeError(causa, 'No se pudieron cargar los vendedores.'),
+    );
   }
-
-  return ((data ?? []) as VendedorRow[]).map(mapearVendedor);
 }
 
 export async function obtenerVendedor(id: string): Promise<VendedorListado | null> {
-  const { data, error } = await supabase
-    .from('vendedores')
-    .select(VENDEDOR_SELECT)
-    .eq('id', id)
-    .maybeSingle();
+  try {
+    const { data, error } = await supabase
+      .from('vendedores')
+      .select(VENDEDOR_SELECT)
+      .eq('id', id)
+      .maybeSingle();
 
-  if (error) {
-    throw new Error(error.message || 'No se pudo cargar el usuario.');
+    if (error) {
+      throw error;
+    }
+
+    if (!data) {
+      return null;
+    }
+
+    return mapearVendedor(data as VendedorRow);
+  } catch (causa) {
+    throw new Error(mensajeDeError(causa, 'No se pudo cargar el usuario.'));
   }
-
-  if (!data) {
-    return null;
-  }
-
-  return mapearVendedor(data as VendedorRow);
 }
 
 export async function crearVendedor(
@@ -72,38 +83,52 @@ export async function crearVendedor(
   nombre: string,
   rol: RolUsuario,
 ): Promise<void> {
-  const { data, error } = await supabase.auth.signUp({
-    email: email.trim(),
-    password,
-    options: {
-      data: {
-        nombre: nombre.trim(),
-        rol,
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: {
+          nombre: nombre.trim(),
+          rol,
+        },
       },
-    },
-  });
+    });
 
-  if (error) {
-    throw new Error(error.message || 'No se pudo crear el vendedor.');
-  }
+    if (error) {
+      throw error;
+    }
 
-  if (!data.user) {
-    throw new Error('No se pudo crear el vendedor.');
+    if (!data.user) {
+      throw new Error('No se pudo crear el vendedor.');
+    }
+  } catch (causa) {
+    throw new Error(mensajeDeError(causa, 'No se pudo crear el vendedor.'));
   }
 }
 
 export async function darDeBajaVendedor(id: string): Promise<void> {
-  const { error } = await supabase.rpc('dar_de_baja_vendedor', { p_id: id });
+  try {
+    const { error } = await supabase.rpc('dar_de_baja_vendedor', { p_id: id });
 
-  if (error) {
-    throw new Error(error.message || 'No se pudo dar de baja al usuario.');
+    if (error) {
+      throw error;
+    }
+  } catch (causa) {
+    throw new Error(
+      mensajeDeError(causa, 'No se pudo dar de baja al usuario.'),
+    );
   }
 }
 
 export async function reactivarVendedor(id: string): Promise<void> {
-  const { error } = await supabase.rpc('reactivar_vendedor', { p_id: id });
+  try {
+    const { error } = await supabase.rpc('reactivar_vendedor', { p_id: id });
 
-  if (error) {
-    throw new Error(error.message || 'No se pudo reactivar al usuario.');
+    if (error) {
+      throw error;
+    }
+  } catch (causa) {
+    throw new Error(mensajeDeError(causa, 'No se pudo reactivar al usuario.'));
   }
 }

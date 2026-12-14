@@ -2,6 +2,7 @@ import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
+import { mensajeDeError } from '@/utils/errores';
 
 const BUCKET_FACHADAS = 'fachadas-pedidos';
 const CARPETA_FACHADAS = 'fachadas';
@@ -83,7 +84,9 @@ export async function subirFotoDomicilio(uri: string): Promise<string> {
     });
 
   if (error) {
-    throw new Error(error.message || 'No se pudo subir la foto del domicilio.');
+    throw new Error(
+      mensajeDeError(error, 'No se pudo subir la foto del domicilio.'),
+    );
   }
 
   const { data } = supabase.storage.from(BUCKET_FACHADAS).getPublicUrl(ruta);
